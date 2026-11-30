@@ -224,6 +224,24 @@ namespace Tests.Services
             await Assert.That(result.Data!.Items).IsEmpty();
             await Assert.That(result.Data.TotalCount).IsEqualTo(0);
         }
+
+        [Test]
+        [Arguments("%")]
+        [Arguments("_")]
+        [Arguments("\\")]
+        public async Task SearchUsersAsync_WhenQueryContainsLikeSpecialCharacter_ShouldNotMatchRegularName(string query)
+        {
+            // Arrange
+            await SeedUserAsync("Jane", "Doe");
+
+            // Act
+            var result = await _sut.SearchUsersAsync(new BasicListCommand { SearchTerm = query });
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
+            await Assert.That(result.Data!.Items).IsEmpty();
+            await Assert.That(result.Data.TotalCount).IsEqualTo(0);
+        }
         #endregion
 
         #region Privacy and status filtering
