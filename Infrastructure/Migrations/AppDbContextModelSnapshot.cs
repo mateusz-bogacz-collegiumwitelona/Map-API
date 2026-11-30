@@ -391,12 +391,6 @@ namespace Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
-                    b.HasIndex("IsPublic", "IsDeleted", "CreatedAt")
-                        .HasDatabaseName("IX_Users_PublicActive_CreatedAt");
-
-                    b.HasIndex("IsPublic", "IsDeleted", "FirstName", "LastName")
-                        .HasDatabaseName("IX_Users_PublicActive_Name");
-
                     b.ToTable("Users", (string)null);
                 });
 

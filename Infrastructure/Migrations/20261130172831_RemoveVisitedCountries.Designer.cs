@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130164926_RemoveVisitedCountries")]
+    [Migration("20261130172831_RemoveVisitedCountries")]
     partial class RemoveVisitedCountries
     {
         /// <inheritdoc />
@@ -124,6 +124,11 @@ namespace Infrastructure.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsCatalogPlace")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<Point>("Location")
                         .IsRequired()
@@ -388,12 +393,6 @@ namespace Infrastructure.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
-
-                    b.HasIndex("IsPublic", "IsDeleted", "CreatedAt")
-                        .HasDatabaseName("IX_Users_PublicActive_CreatedAt");
-
-                    b.HasIndex("IsPublic", "IsDeleted", "FirstName", "LastName")
-                        .HasDatabaseName("IX_Users_PublicActive_Name");
 
                     b.ToTable("Users", (string)null);
                 });
