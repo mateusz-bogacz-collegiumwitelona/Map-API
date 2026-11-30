@@ -209,6 +209,20 @@ namespace Tests.Services
             await Assert.That(result.Data!.Items.Count).IsEqualTo(1);
             await Assert.That(result.Data.Items[0].UserId).IsEqualTo(user.Id);
         }
+
+        [Test]
+        public async Task SearchUsersAsync_WhenQueryMatchesEmailOnly_ShouldNotReturnUser()
+        {
+            // Arrange
+            await SeedUserAsync("Jane", "Doe", email: "jane.doe@example.com");
+
+            // Act
+            var result = await _sut.SearchUsersAsync(new BasicListCommand { SearchTerm = "jane.doe@example.com" });
+
+            // Assert
+            await Assert.That(result.Data!.Items).IsEmpty();
+            await Assert.That(result.Data.TotalCount).IsEqualTo(0);
+        }
         #endregion
 
         #region Privacy and status filtering
@@ -481,7 +495,8 @@ namespace Tests.Services
             bool isBanned = false,
             DateTime? bannedUntil = null,
             bool isDeleted = false,
-            DateTime? createdAt = null)
+            DateTime? createdAt = null,
+            string? email = null)
         {
             var user = new User
             {
@@ -489,6 +504,7 @@ namespace Tests.Services
                 FirstName = firstName,
                 LastName = lastName,
                 UserName = $"{firstName}.{lastName}.{Guid.NewGuid():N}@example.com",
+                Email = email,
                 IsPublic = isPublic,
                 IsBanned = isBanned,
                 BannedUntil = bannedUntil,

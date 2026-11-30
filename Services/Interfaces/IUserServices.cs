@@ -11,6 +11,9 @@ namespace Services.Interfaces
         Task<Result> EditUserAsync(Guid userId, EditUserCommand command, CancellationToken ct = default);
         Task<Result> SetProfileVisibilityAsync(Guid userId, bool isPublic, CancellationToken ct = default);
         Task<Result<PagedResult<UserSummaryResponse>>> SearchUsersAsync(BasicListCommand command, CancellationToken ct = default);
-
+        Task<Result<PagedResult<UserListResponse>>> GetUserListAsync(UserListCommand command);
+        Task<Result<UserDetailResponse>> GetUserDetailAsync(Guid userId);
+        Task<Result<UserBanDetailResponse>> GetUserBanDetailAsync(Guid userId);
+        Task<Result<PagedResult<UserReportListResponse>>> GetUserReportListAsync(Guid userId, SimpleListCommand command);
     }
 }
