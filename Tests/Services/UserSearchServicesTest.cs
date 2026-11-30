@@ -1,3 +1,4 @@
+using Domain.Const;
 using Domain.Models;
 using Infrastructure;
 using Infrastructure.Interceptors;
@@ -234,6 +235,21 @@ namespace Tests.Services
 
             // Act
             var result = await _sut.SearchUsersAsync(new BasicListCommand { SearchTerm = "Jane Doe" });
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
+            await Assert.That(result.Data!.Items).IsEmpty();
+            await Assert.That(result.Data.TotalCount).IsEqualTo(0);
+        }
+
+        [Test]
+        public async Task SearchUsersAsync_WhenMatchIsPublicAdmin_ShouldNotReturnIt()
+        {
+            // Arrange
+            await SeedUserAsync("Admin", "User", isPublic: true, isAdmin: true);
+
+            // Act
+            var result = await _sut.SearchUsersAsync(new BasicListCommand { SearchTerm = "Admin User" });
 
             // Assert
             await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
@@ -496,7 +512,8 @@ namespace Tests.Services
             DateTime? bannedUntil = null,
             bool isDeleted = false,
             DateTime? createdAt = null,
-            string? email = null)
+            string? email = null,
+            bool isAdmin = false)
         {
             var user = new User
             {
@@ -514,6 +531,32 @@ namespace Tests.Services
             };
 
             await _context.Users.AddAsync(user);
+
+            if (isAdmin)
+            {
+                var adminRole = await _context.Roles
+                    .SingleOrDefaultAsync(role => role.NormalizedName == RolesConst.Admin.ToUpperInvariant());
+
+                if (adminRole is null)
+                {
+                    adminRole = new Microsoft.AspNetCore.Identity.IdentityRole<Guid>
+                    {
+                        Id = Guid.NewGuid(),
+                        Name = RolesConst.Admin,
+                        NormalizedName = RolesConst.Admin.ToUpperInvariant()
+                    };
+
+                    await _context.Roles.AddAsync(adminRole);
+                }
+
+                await _context.UserRoles.AddAsync(
+                    new Microsoft.AspNetCore.Identity.IdentityUserRole<Guid>
+                    {
+                        UserId = user.Id,
+                        RoleId = adminRole.Id
+                    });
+            }
+
             await _context.SaveChangesAsync();
 
             return user;

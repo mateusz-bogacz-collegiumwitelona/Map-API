@@ -145,12 +145,11 @@ namespace Services.Services
             CancellationToken ct = default)
         {
             var token = _ctAccessor.ResolveCancellationToken(ct);
-            var now = DateTime.UtcNow;
 
             return await _context.Users
                 .AsNoTracking()
-                .Where(u => u.IsPublic
-                    && !(u.IsBanned && (u.BannedUntil == null || u.BannedUntil > now)))
+                .Where(u => u.IsPublic)
+                .ApplyFilter(includeBanned: false, includeAdmins: false, _context)
                 .ApplyPublicSearch(command.SearchTerm)
                 .ApplyPublicSorting(command.SortBy, command.SortDescending)
                 .Select(u => new UserSummaryResponse
