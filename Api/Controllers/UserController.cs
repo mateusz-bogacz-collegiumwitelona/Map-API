@@ -58,7 +58,7 @@ namespace Api.Controllers
         }
 
         [EndpointSummary("Search public user profiles")]
-        [EndpointDescription("Returns a paginated list of active, public, non-admin user profiles matching the search term by first or last name. Matching is case-insensitive and partial; multi-word terms require every word to match either name. Supports sorting by firstName, lastName or createdAt (firstName ascending by default) and returns summary fields only.")]
+        [EndpointDescription("Returns a paginated list of active, public, non-admin user profiles matching the search term by first or last name. Matching is case-insensitive and partial; multi-word terms require every word to match either name. Supports sorting by firstName, lastName or createdAt; sortDescending defaults to true. When sortBy is omitted, results are ordered by firstName ascending. Returns summary fields only.")]
         [ProducesResponseType(typeof(Result<PagedResult<UserSummaryResponse>>), StatusCodes.Status200OK)]
         [HttpGet("search")]
         [Authorize]
