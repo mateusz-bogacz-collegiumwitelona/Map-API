@@ -206,19 +206,6 @@ namespace Tests.Services
             return place;
         }
 
-        private async Task AddVisitAsync(Trip trip, Country country)
-        {
-            _context.VisitedCountries.Add(new VisitedCountry
-            {
-                UserId = trip.UserId,
-                TripId = trip.Id,
-                CountryId = country.Id,
-                Year = trip.StartDate.Year
-            });
-
-            await _context.SaveChangesAsync();
-        }
-
         private static Country CreateCountry(string name, string code)
             => new Country
             {
@@ -871,8 +858,6 @@ namespace Tests.Services
             var user = await AddUserAsync();
             var trip = await AddTripAsync(user, Utc(2025, 5, 1), "Italy trip");
             await AddSegmentAsync(trip, 0);
-            await AddVisitAsync(trip, _poland);
-            await AddVisitAsync(trip, _italy);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id);
@@ -903,8 +888,6 @@ namespace Tests.Services
             await AddSegmentAsync(older, 0, origin: warsaw, destination: _krakow);
             await AddSegmentAsync(newer, 0, origin: _krakow, destination: warsaw);
             await AddSegmentAsync(newer, 1, origin: warsaw, destination: _krakow);
-            await AddVisitAsync(older, _poland);
-            await AddVisitAsync(newer, _poland);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id);
@@ -925,9 +908,6 @@ namespace Tests.Services
             var trip2025 = await AddTripAsync(user, Utc(2025, 1, 1));
             await AddSegmentAsync(trip2024, 0);
             await AddSegmentAsync(trip2025, 0, origin: warsaw, destination: warsaw);
-            await AddVisitAsync(trip2024, _poland);
-            await AddVisitAsync(trip2024, _italy);
-            await AddVisitAsync(trip2025, _poland);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id, year: 2025);
@@ -945,7 +925,7 @@ namespace Tests.Services
             // Arrange
             var user = await AddUserAsync();
             var trip = await AddTripAsync(user, Utc(2025, 1, 1));
-            await AddVisitAsync(trip, _poland);
+            await AddSegmentAsync(trip, 0);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id, year: 2020);
@@ -976,7 +956,7 @@ namespace Tests.Services
             var user = await AddUserAsync();
             var otherUser = await AddUserAsync();
             var trip = await AddTripAsync(otherUser, Utc(2025, 1, 1));
-            await AddVisitAsync(trip, _poland);
+            await AddSegmentAsync(trip, 0);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id);
@@ -996,9 +976,6 @@ namespace Tests.Services
             await AddSegmentAsync(deletedTrip, 0);
             await AddSegmentAsync(activeTrip, 0, origin: _krakow, destination: _krakow);
             var deletedSegment = await AddSegmentAsync(activeTrip, 1, origin: warsaw, destination: warsaw);
-            await AddVisitAsync(deletedTrip, _poland);
-            await AddVisitAsync(deletedTrip, _italy);
-            await AddVisitAsync(activeTrip, _poland);
 
             _context.Remove(deletedTrip);
             _context.Remove(deletedSegment);
@@ -1020,7 +997,7 @@ namespace Tests.Services
             // Arrange
             var owner = await AddUserAsync(isPublic: false);
             var trip = await AddTripAsync(owner, Utc(2025, 1, 1));
-            await AddVisitAsync(trip, _poland);
+            await AddSegmentAsync(trip, 0, origin: _krakow, destination: _krakow);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(owner.Id, owner.Id);
@@ -1036,7 +1013,7 @@ namespace Tests.Services
             var requester = await AddUserAsync();
             var target = await AddUserAsync(isPublic: true);
             var trip = await AddTripAsync(target, Utc(2025, 1, 1));
-            await AddVisitAsync(trip, _poland);
+            await AddSegmentAsync(trip, 0, origin: _krakow, destination: _krakow);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(requester.Id, target.Id);
@@ -1051,8 +1028,7 @@ namespace Tests.Services
             // Arrange
             var requester = await AddUserAsync();
             var target = await AddUserAsync(isPublic: false);
-            var trip = await AddTripAsync(target, Utc(2025, 1, 1));
-            await AddVisitAsync(trip, _poland);
+            await AddTripAsync(target, Utc(2025, 1, 1));
 
             // Act & Assert
             await Assert.That(async () => await _sut.GetVisitedCountriesAsync(requester.Id, target.Id))
@@ -1079,8 +1055,7 @@ namespace Tests.Services
             // Arrange
             var requester = await AddUserAsync();
             var target = await AddUserAsync(isPublic: true);
-            var trip = await AddTripAsync(target, Utc(2025, 1, 1));
-            await AddVisitAsync(trip, _poland);
+            await AddTripAsync(target, Utc(2025, 1, 1));
 
             _context.Remove(target);
             await _context.SaveChangesAsync();

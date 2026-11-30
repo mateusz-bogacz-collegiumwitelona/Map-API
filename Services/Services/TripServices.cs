@@ -78,47 +78,55 @@ namespace Services.Services
         {
             var resolvedUserId = await EnsureCanReadAsync(currentUserId, targetUserId);
 
-            var visits = await _context.VisitedCountries
+            var segments = _context.TripSegments
                 .AsNoTracking()
-                .Where(vc => vc.UserId == resolvedUserId && (year == null || vc.Year == year))
-                .Select(vc => new
-                {
-                    vc.CountryId,
-                    vc.Country.Code,
-                    vc.Country.Name,
-                    Trip = new VisitedCountryTripResponse
-                    {
-                        TripId = vc.TripId,
-                        Title = vc.Trip.Title,
-                        StartDate = vc.Trip.StartDate
-                    }
-                })
-                .ToListAsync(_ct);
+                .Where(s => s.Trip.UserId == resolvedUserId);
 
-            var tripIds = visits.Select(v => v.Trip.TripId).Distinct().ToList();
-            var segments = _context.TripSegments.Where(s => tripIds.Contains(s.TripId));
+            if (year.HasValue)
+            {
+                var from = new DateTime(year.Value, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+                var to = from.AddYears(1);
+                segments = segments.Where(s => s.Trip.StartDate >= from && s.Trip.StartDate < to);
+            }
 
             var places = await segments
-                .Select(s => new { s.TripId, s.OriginPlace.CountryId, s.OriginPlace.Name })
-                .Union(segments.Select(s => new { s.TripId, s.DestinationPlace.CountryId, s.DestinationPlace.Name }))
+                .Select(s => new
+                {
+                    s.TripId,
+                    TripTitle = s.Trip.Title,
+                    s.Trip.StartDate,
+                    CountryId = s.OriginPlace.CountryId,
+                    CountryCode = s.OriginPlace.Country.Code,
+                    CountryName = s.OriginPlace.Country.Name,
+                    PlaceName = s.OriginPlace.Name
+                })
+                .Union(segments.Select(s => new
+                {
+                    s.TripId,
+                    TripTitle = s.Trip.Title,
+                    s.Trip.StartDate,
+                    CountryId = s.DestinationPlace.CountryId,
+                    CountryCode = s.DestinationPlace.Country.Code,
+                    CountryName = s.DestinationPlace.Country.Name,
+                    PlaceName = s.DestinationPlace.Name
+                }))
                 .ToListAsync(_ct);
 
-            var placeNamesByVisit = places.ToLookup(p => (p.TripId, p.CountryId), p => p.Name);
-
-            var countries = visits
-                .GroupBy(v => new { v.CountryId, v.Code, v.Name })
-                .OrderBy(g => g.Key.Name)
+            var countries = places
+                .GroupBy(p => new { p.CountryId, p.CountryCode, p.CountryName })
+                .OrderBy(g => g.Key.CountryName)
                 .Select(g => new VisitedCountryResponse
                 {
-                    CountryCode = g.Key.Code,
-                    CountryName = g.Key.Name,
-                    PlaceNames = g
-                        .SelectMany(v => placeNamesByVisit[(v.Trip.TripId, g.Key.CountryId)])
-                        .Distinct()
-                        .Order()
-                        .ToList(),
+                    CountryCode = g.Key.CountryCode,
+                    CountryName = g.Key.CountryName,
+                    PlaceNames = g.Select(p => p.PlaceName).Distinct().Order().ToList(),
                     Trips = g
-                        .Select(v => v.Trip)
+                        .Select(p => new VisitedCountryTripResponse
+                        {
+                            TripId = p.TripId,
+                            Title = p.TripTitle,
+                            StartDate = p.StartDate
+                        })
                         .DistinctBy(t => t.TripId)
                         .OrderByDescending(t => t.StartDate)
                         .ThenBy(t => t.TripId)
