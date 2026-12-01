@@ -55,6 +55,96 @@ namespace Email.Templates
             return new EmailContent(subject, html, text);
         }
 
+        public static EmailContent AdminWelcome(string firstName)
+        {
+            const string subject = "Your Map administrator account was created";
+
+            var html = Layout(subject, $"""
+                <p>Hi {Encode(firstName)},</p>
+                <p>An administrator account has been created for you.</p>
+                <p>You can sign in to the Map admin panel using this email address.</p>
+                <p>If you were not expecting this account, contact the system administrator.</p>
+                """);
+
+            var text = $"""
+                Hi {firstName},
+
+                An administrator account has been created for you.
+                You can sign in to the Map admin panel using this email address.
+
+                If you were not expecting this account, contact the system administrator.
+                """;
+
+            return new EmailContent(subject, html, text);
+        }
+
+        public static EmailContent AdminProfileUpdated(
+            string firstName,
+            string oldFirstName,
+            string oldLastName,
+            string oldEmail,
+            string newFirstName,
+            string newLastName,
+            string newEmail)
+        {
+            const string subject = "Your administrator account was updated";
+
+            var html = Layout(subject, $"""
+                <p>Hi {Encode(firstName)},</p>
+                <p>An administrator updated your account details.</p>
+                <p><strong>Previous name:</strong> {Encode(oldFirstName)} {Encode(oldLastName)}</p>
+                <p><strong>New name:</strong> {Encode(newFirstName)} {Encode(newLastName)}</p>
+                <p><strong>Previous email:</strong> {Encode(oldEmail)}</p>
+                <p><strong>New email:</strong> {Encode(newEmail)}</p>
+                <p>If you did not expect this change, contact the system administrator.</p>
+                """);
+
+            var text = $"""
+                Hi {firstName},
+
+                An administrator updated your account details.
+
+                Previous name: {oldFirstName} {oldLastName}
+                New name: {newFirstName} {newLastName}
+                Previous email: {oldEmail}
+                New email: {newEmail}
+
+                If you did not expect this change, contact the system administrator.
+                """;
+
+            return new EmailContent(subject, html, text);
+        }
+
+        public static EmailContent AdminPasswordReset(
+            string firstName,
+            string resetLink,
+            int validForMinutes)
+        {
+            const string subject = "Reset your Map administrator password";
+
+            var html = Layout(subject, $"""
+                <p>Hi {Encode(firstName)},</p>
+                <p>An administrator requested a password reset for your account.</p>
+                <p><a href="{Encode(resetLink)}">Set a new password</a></p>
+                <p>This link expires in {validForMinutes} minutes and can only be used once.</p>
+                <p>If you did not expect this request, you can ignore this message.</p>
+                """);
+
+            var text = $"""
+                Hi {firstName},
+
+                An administrator requested a password reset for your account.
+
+                Set a new password here:
+                {resetLink}
+
+                This link expires in {validForMinutes} minutes and can only be used once.
+                If you did not expect this request, you can ignore this message.
+                """;
+
+            return new EmailContent(subject, html, text);
+        }
+
         private static string Layout(string title, string content)
             => $"""
                 <!DOCTYPE html>

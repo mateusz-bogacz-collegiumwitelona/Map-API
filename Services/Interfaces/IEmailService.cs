@@ -28,5 +28,28 @@ namespace Services.Interfaces
             string reason,
             DateTime? bannedUntil,
             CancellationToken cancellationToken = default);
+
+        Task SendAdminWelcomeEmailAsync(
+            string toEmail,
+            string firstName,
+            CancellationToken cancellationToken = default);
+
+        Task SendAdminProfileUpdatedEmailAsync(
+            string toEmail,
+            string firstName,
+            string oldFirstName,
+            string oldLastName,
+            string oldEmail,
+            string newFirstName,
+            string newLastName,
+            string newEmail,
+            CancellationToken cancellationToken = default);
+
+        Task SendAdminPasswordResetEmailAsync(
+            string toEmail,
+            string firstName,
+            string resetLink,
+            int validForMinutes,
+            CancellationToken cancellationToken = default);
     }
 }
