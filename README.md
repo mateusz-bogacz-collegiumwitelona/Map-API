@@ -31,6 +31,8 @@ Aby uruchomić projekt lokalnie, będziesz potrzebować:
 
    Pamiętaj, aby w pliku .env uzupełnić brakujące wartości, zwłaszcza JWT__SECRETKEY (musi to być bezpieczny ciąg znaków o długości co najmniej 32 bajtów).
 
+   ROAD_ROUTING_API_KEY jest opcjonalny. To darmowy klucz [openrouteservice](https://account.heigit.org/) do wyznaczania tras samochodowych po drogach. Bez niego API działa, ale trasy są wyznaczane jako linie proste (`IsFallbackRoute = true`).
+
 2. **Zbudowanie i uruchomienie kontenerów**
    Uruchom całe środowisko (Baza danych, Redis, MailPit oraz samo API) za pomocą komendy:
    ```
