@@ -292,6 +292,8 @@ namespace Tests.Services
 
             var refreshToken = await TokenService.CreateRefreshTokenAsync(target.Id);
 
+            Context.ChangeTracker.Clear();
+
             var result = await Sut.DeleteAdminAsync(target.Id, caller.Id);
 
             var deleted = await Context.Users
