@@ -64,6 +64,51 @@ namespace Email
             CancellationToken cancellationToken = default)
            => SendAsync(toEmail, EmailTemplates.AccountBannedNotification(firstName, reason, bannedUntil), cancellationToken);
 
+        public Task SendAdminWelcomeEmailAsync(
+            string toEmail,
+            string firstName,
+            CancellationToken cancellationToken = default)
+            => SendAsync(
+                toEmail,
+                EmailTemplates.AdminWelcome(firstName),
+                cancellationToken);
+
+        public Task SendAdminProfileUpdatedEmailAsync(
+            string toEmail,
+            string firstName,
+            string oldFirstName,
+            string oldLastName,
+            string oldEmail,
+            string newFirstName,
+            string newLastName,
+            string newEmail,
+            CancellationToken cancellationToken = default)
+            => SendAsync(
+                toEmail,
+                EmailTemplates.AdminProfileUpdated(
+                    firstName,
+                    oldFirstName,
+                    oldLastName,
+                    oldEmail,
+                    newFirstName,
+                    newLastName,
+                    newEmail),
+                cancellationToken);
+
+        public Task SendAdminPasswordResetEmailAsync(
+            string toEmail,
+            string firstName,
+            string resetLink,
+            int validForMinutes,
+            CancellationToken cancellationToken = default)
+            => SendAsync(
+                toEmail,
+                EmailTemplates.AdminPasswordReset(
+                    firstName,
+                    resetLink,
+                    validForMinutes),
+                cancellationToken);
+
         private async Task SendAsync(string toEmail, EmailContent content, CancellationToken cancellationToken)
         {
             var message = new MimeMessage();

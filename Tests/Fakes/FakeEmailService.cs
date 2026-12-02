@@ -8,7 +8,15 @@ namespace Tests.Fakes
         string? Code = null,
         string? NewEmail = null,
         string? Reason = null,
-        DateTime? BannedUntil = null);
+        DateTime? BannedUntil = null,
+        string? FirstName = null,
+        string? OldFirstName = null,
+        string? OldLastName = null,
+        string? OldEmail = null,
+        string? NewFirstName = null,
+        string? NewLastName = null,
+        string? ResetLink = null,
+        int? ValidForMinutes = null);
 
     internal class FakeEmailService : IEmailService
     {
@@ -16,6 +24,9 @@ namespace Tests.Fakes
         public const string EmailChangedNotificationType = "EmailChangedNotification";
         public const string RegistrationVerificationCodeType = "RegistrationVerificationCode";
         public const string AccountBannedNotificationType = "AccountBannedNotification";
+        public const string AdminWelcomeType = "AdminWelcome";
+        public const string AdminProfileUpdatedType = "AdminProfileUpdated";
+        public const string AdminPasswordResetType = "AdminPasswordReset";
 
         private readonly Lock _lock = new();
 
@@ -66,6 +77,61 @@ namespace Tests.Fakes
         {
             ThrowIfConfigured();
             Record(new SentEmail(toEmail, AccountBannedNotificationType, Reason: reason, BannedUntil: bannedUntil));
+            return Task.CompletedTask;
+        }
+
+        public Task SendAdminWelcomeEmailAsync(
+            string toEmail,
+            string firstName,
+            CancellationToken cancellationToken = default)
+        {
+            ThrowIfConfigured();
+            Record(new SentEmail(
+                toEmail,
+                AdminWelcomeType,
+                FirstName: firstName));
+            return Task.CompletedTask;
+        }
+
+        public Task SendAdminProfileUpdatedEmailAsync(
+            string toEmail,
+            string firstName,
+            string oldFirstName,
+            string oldLastName,
+            string oldEmail,
+            string newFirstName,
+            string newLastName,
+            string newEmail,
+            CancellationToken cancellationToken = default)
+        {
+            ThrowIfConfigured();
+            Record(new SentEmail(
+                toEmail,
+                AdminProfileUpdatedType,
+                FirstName: firstName,
+                OldFirstName: oldFirstName,
+                OldLastName: oldLastName,
+                OldEmail: oldEmail,
+                NewFirstName: newFirstName,
+                NewLastName: newLastName,
+                NewEmail: newEmail));
+            return Task.CompletedTask;
+        }
+
+        public Task SendAdminPasswordResetEmailAsync(
+            string toEmail,
+            string firstName,
+            string resetLink,
+            int validForMinutes,
+            CancellationToken cancellationToken = default)
+        {
+            ThrowIfConfigured();
+            Record(new SentEmail(
+                toEmail,
+                AdminPasswordResetType,
+                FirstName: firstName,
+                ResetLink: resetLink,
+                ValidForMinutes: validForMinutes));
             return Task.CompletedTask;
         }
 
