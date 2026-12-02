@@ -21,19 +21,16 @@ namespace Services.Services
         private readonly AppDbContext _context;
         private readonly ILogger<UserServices> _logger;
         private readonly ICancellationTokenAccessor _ctAccessor;
-        private readonly IResourceAuthorizationService _authorization;
         private CancellationToken _ct => _ctAccessor.Token;
 
         public UserServices(
             AppDbContext context,
             ILogger<UserServices> logger,
-            ICancellationTokenAccessor ctAccessor,
-            IResourceAuthorizationService authorization)
+            ICancellationTokenAccessor ctAccessor)
         {
             _context = context;
             _logger = logger;
             _ctAccessor = ctAccessor;
-            _authorization = authorization;
         }
 
         public async Task<Result<UserResponse>> GetUserProfileAsync(
@@ -43,15 +40,8 @@ namespace Services.Services
             )
         {
             var token = _ctAccessor.ResolveCancellationToken(ct);
-
-            var authorization = await _authorization.EnsureCanReadProfileAsync(currentUserId, targetUserId, token);
-
-            if (!authorization.IsSuccess)
-            {
-                return authorization.ToFailure<UserResponse>();
-            }
-
-            var resolvedUserId = authorization.Data;
+            var resolvedUserId = targetUserId ?? currentUserId;
+            var isOwner = resolvedUserId == currentUserId;
 
             var user = await _context.Users
                 .AsNoTracking()
@@ -66,7 +56,7 @@ namespace Services.Services
                 })
                 .FirstOrDefaultAsync(token);
 
-            if (user == null)
+            if (user == null || (!isOwner && !user.IsPublic))
             {
                 return Result<UserResponse>.Failure(
                     message: "User was not found.",

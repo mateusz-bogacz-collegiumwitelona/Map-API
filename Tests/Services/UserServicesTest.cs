@@ -100,8 +100,7 @@ namespace Tests.Services
             _userServicesMock = new UserServices(
                 _contextMock,
                 _loggerMock,
-                _ctMock,
-                new ResourceAuthorizationService(_contextMock));
+                _ctMock);
         }
 
         [After(Test)]
