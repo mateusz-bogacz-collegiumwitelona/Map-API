@@ -1,3 +1,5 @@
+using Domain.Common;
+
 namespace Services.Interfaces
 {
     /// <summary>
@@ -7,25 +9,19 @@ namespace Services.Interfaces
     /// </summary>
     public interface IResourceAuthorizationService
     {
-        Task<Guid> EnsureCanReadProfileAsync(
+        Task<Result<Guid>> EnsureCanReadProfileAsync(
             Guid currentUserId,
             Guid? targetUserId = null,
             CancellationToken ct = default);
 
-        Task EnsureCanModifyTripAsync(
+        Task<Result> EnsureCanModifyTripAsync(
             Guid currentUserId,
             Guid tripId,
             CancellationToken ct = default);
 
-        Task EnsureCanModifyTripSegmentAsync(
+        Task<Result> EnsureCanModifyTripSegmentAsync(
             Guid currentUserId,
             Guid segmentId,
             CancellationToken ct = default);
-
-        void EnsureCanModify(
-            Guid currentUserId,
-            Guid resourceOwnerId,
-            string resourceName,
-            Guid resourceId);
     }
 }

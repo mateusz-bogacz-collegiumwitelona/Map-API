@@ -8,7 +8,8 @@
             services.AddSingleton<UserMapper>();
             services.AddSingleton<BanMapper>();
             services.AddSingleton<ListMapper>();
-
+            services.AddSingleton<TripMapper>();
+            services.AddSingleton<PlaceMapper>();
             return services;
         }
     }

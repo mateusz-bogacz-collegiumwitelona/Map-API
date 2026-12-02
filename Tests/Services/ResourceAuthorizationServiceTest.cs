@@ -1,8 +1,8 @@
 using Domain.Const;
-using Domain.Exceptions;
 using Domain.Models;
 using Infrastructure;
 using Infrastructure.Interceptors;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
@@ -180,10 +180,11 @@ namespace Tests.Services
             var owner = await AddUserAsync(isPublic: false);
 
             // Act
-            var resolvedId = await _sut.EnsureCanReadProfileAsync(owner.Id);
+            var result = await _sut.EnsureCanReadProfileAsync(owner.Id);
 
             // Assert
-            await Assert.That(resolvedId).IsEqualTo(owner.Id);
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(result.Data).IsEqualTo(owner.Id);
         }
 
         [Test]
@@ -193,10 +194,11 @@ namespace Tests.Services
             var owner = await AddUserAsync(isPublic: true);
 
             // Act
-            var resolvedId = await _sut.EnsureCanReadProfileAsync(owner.Id, owner.Id);
+            var result = await _sut.EnsureCanReadProfileAsync(owner.Id, owner.Id);
 
             // Assert
-            await Assert.That(resolvedId).IsEqualTo(owner.Id);
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(result.Data).IsEqualTo(owner.Id);
         }
 
         [Test]
@@ -207,40 +209,49 @@ namespace Tests.Services
             var target = await AddUserAsync(isPublic: true);
 
             // Act
-            var resolvedId = await _sut.EnsureCanReadProfileAsync(requester.Id, target.Id);
+            var result = await _sut.EnsureCanReadProfileAsync(requester.Id, target.Id);
 
             // Assert
-            await Assert.That(resolvedId).IsEqualTo(target.Id);
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(result.Data).IsEqualTo(target.Id);
         }
 
         [Test]
-        public async Task EnsureCanReadProfileAsync_WhenTargetProfileIsPrivate_ShouldThrowNotFoundException()
+        public async Task EnsureCanReadProfileAsync_WhenTargetProfileIsPrivate_ShouldReturnNotFound()
         {
             // Arrange
             var requester = await AddUserAsync(isPublic: false);
             var target = await AddUserAsync(isPublic: false);
 
-            // Act & Assert
-            await Assert.That(async () => await _sut.EnsureCanReadProfileAsync(requester.Id, target.Id))
-                .Throws<NotFoundException>()
-                .WithMessage($"User with ID '{target.Id}' was not found.");
+            // Act
+            var result = await _sut.EnsureCanReadProfileAsync(requester.Id, target.Id);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+            await Assert.That(result.Message).IsEqualTo("User was not found.");
         }
 
         [Test]
-        public async Task EnsureCanReadProfileAsync_WhenTargetDoesNotExist_ShouldThrowNotFoundException()
+        public async Task EnsureCanReadProfileAsync_WhenTargetDoesNotExist_ShouldReturnNotFound()
         {
             // Arrange
             var requester = await AddUserAsync(isPublic: false);
             var missingId = Guid.NewGuid();
 
-            // Act & Assert
-            await Assert.That(async () => await _sut.EnsureCanReadProfileAsync(requester.Id, missingId))
-                .Throws<NotFoundException>()
-                .WithMessage($"User with ID '{missingId}' was not found.");
+            // Act
+            var result = await _sut.EnsureCanReadProfileAsync(requester.Id, missingId);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+            await Assert.That(result.Message).IsEqualTo("User was not found.");
         }
 
         [Test]
-        public async Task EnsureCanReadProfileAsync_WhenTargetAccountIsDeleted_ShouldThrowNotFoundException()
+        public async Task EnsureCanReadProfileAsync_WhenTargetAccountIsDeleted_ShouldReturnNotFound()
         {
             // Arrange
             var requester = await AddUserAsync(isPublic: false);
@@ -249,9 +260,13 @@ namespace Tests.Services
             _context.Users.Remove(target);
             await _context.SaveChangesAsync();
 
-            // Act & Assert
-            await Assert.That(async () => await _sut.EnsureCanReadProfileAsync(requester.Id, target.Id))
-                .Throws<NotFoundException>();
+            // Act
+            var result = await _sut.EnsureCanReadProfileAsync(requester.Id, target.Id);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
         }
 
         #endregion
@@ -265,14 +280,17 @@ namespace Tests.Services
             var owner = await AddUserAsync(isPublic: false);
             var trip = await AddTripAsync(owner);
 
-            // Act & Assert
-            await _sut.EnsureCanModifyTripAsync(owner.Id, trip.Id);
+            // Act
+            var result = await _sut.EnsureCanModifyTripAsync(owner.Id, trip.Id);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsTrue();
         }
 
         [Test]
         [Arguments(true)]
         [Arguments(false)]
-        public async Task EnsureCanModifyTripAsync_WhenCallerIsNotOwner_ShouldThrowForbiddenRegardlessOfVisibility(
+        public async Task EnsureCanModifyTripAsync_WhenCallerIsNotOwner_ShouldReturnForbiddenRegardlessOfVisibility(
             bool targetIsPublic)
         {
             // Arrange
@@ -281,35 +299,31 @@ namespace Tests.Services
             var trip = await AddTripAsync(owner);
 
             // Act
-            ForbiddenException? exception = null;
-            try
-            {
-                await _sut.EnsureCanModifyTripAsync(requester.Id, trip.Id);
-            }
-            catch (ForbiddenException ex)
-            {
-                exception = ex;
-            }
+            var result = await _sut.EnsureCanModifyTripAsync(requester.Id, trip.Id);
 
             // Assert
-            await Assert.That(exception).IsNotNull();
-            await Assert.That(exception!.StatusCode).IsEqualTo(403);
-            await Assert.That(exception.ErrorCode).IsEqualTo(ErrorCodes.AccessDenied);
-            await Assert.That(exception.Message)
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status403Forbidden);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.AccessDenied);
+            await Assert.That(result.Message)
                 .IsEqualTo($"Trip with ID '{trip.Id}' belongs to another user.");
         }
 
         [Test]
-        public async Task EnsureCanModifyTripAsync_WhenTripDoesNotExist_ShouldThrowNotFoundException()
+        public async Task EnsureCanModifyTripAsync_WhenTripDoesNotExist_ShouldReturnNotFound()
         {
             // Arrange
             var caller = await AddUserAsync(isPublic: true);
             var missingId = Guid.NewGuid();
 
-            // Act & Assert
-            await Assert.That(async () => await _sut.EnsureCanModifyTripAsync(caller.Id, missingId))
-                .Throws<NotFoundException>()
-                .WithMessage($"Trip with ID '{missingId}' was not found.");
+            // Act
+            var result = await _sut.EnsureCanModifyTripAsync(caller.Id, missingId);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+            await Assert.That(result.Message).IsEqualTo($"Trip with ID '{missingId}' was not found.");
         }
 
         [Test]
@@ -320,14 +334,17 @@ namespace Tests.Services
             var trip = await AddTripAsync(owner);
             var segment = await AddSegmentAsync(trip);
 
-            // Act & Assert
-            await _sut.EnsureCanModifyTripSegmentAsync(owner.Id, segment.Id);
+            // Act
+            var result = await _sut.EnsureCanModifyTripSegmentAsync(owner.Id, segment.Id);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsTrue();
         }
 
         [Test]
         [Arguments(true)]
         [Arguments(false)]
-        public async Task EnsureCanModifyTripSegmentAsync_WhenCallerIsNotOwner_ShouldThrowForbiddenRegardlessOfVisibility(
+        public async Task EnsureCanModifyTripSegmentAsync_WhenCallerIsNotOwner_ShouldReturnForbiddenRegardlessOfVisibility(
             bool targetIsPublic)
         {
             // Arrange
@@ -337,70 +354,32 @@ namespace Tests.Services
             var segment = await AddSegmentAsync(trip);
 
             // Act
-            ForbiddenException? exception = null;
-            try
-            {
-                await _sut.EnsureCanModifyTripSegmentAsync(requester.Id, segment.Id);
-            }
-            catch (ForbiddenException ex)
-            {
-                exception = ex;
-            }
+            var result = await _sut.EnsureCanModifyTripSegmentAsync(requester.Id, segment.Id);
 
             // Assert
-            await Assert.That(exception).IsNotNull();
-            await Assert.That(exception!.StatusCode).IsEqualTo(403);
-            await Assert.That(exception.ErrorCode).IsEqualTo(ErrorCodes.AccessDenied);
-            await Assert.That(exception.Message)
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status403Forbidden);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.AccessDenied);
+            await Assert.That(result.Message)
                 .IsEqualTo($"Trip segment with ID '{segment.Id}' belongs to another user.");
         }
 
         [Test]
-        public async Task EnsureCanModifyTripSegmentAsync_WhenSegmentDoesNotExist_ShouldThrowNotFoundException()
+        public async Task EnsureCanModifyTripSegmentAsync_WhenSegmentDoesNotExist_ShouldReturnNotFound()
         {
             // Arrange
             var caller = await AddUserAsync(isPublic: true);
             var missingId = Guid.NewGuid();
 
-            // Act & Assert
-            await Assert.That(async () => await _sut.EnsureCanModifyTripSegmentAsync(caller.Id, missingId))
-                .Throws<NotFoundException>()
-                .WithMessage($"Trip segment with ID '{missingId}' was not found.");
-        }
-
-        [Test]
-        public void EnsureCanModify_WhenCallerIsOwner_ShouldAllowWrite()
-        {
-            // Arrange
-            var userId = Guid.NewGuid();
-
-            // Act & Assert
-            _sut.EnsureCanModify(userId, userId, "Trip", Guid.NewGuid());
-        }
-
-        [Test]
-        public async Task EnsureCanModify_WhenCallerIsNotOwner_ShouldThrowForbidden()
-        {
-            // Arrange
-            var callerId = Guid.NewGuid();
-            var ownerId = Guid.NewGuid();
-            var resourceId = Guid.NewGuid();
-
             // Act
-            ForbiddenException? exception = null;
-            try
-            {
-                _sut.EnsureCanModify(callerId, ownerId, "Place", resourceId);
-            }
-            catch (ForbiddenException ex)
-            {
-                exception = ex;
-            }
+            var result = await _sut.EnsureCanModifyTripSegmentAsync(caller.Id, missingId);
 
             // Assert
-            await Assert.That(exception).IsNotNull();
-            await Assert.That(exception!.StatusCode).IsEqualTo(403);
-            await Assert.That(exception.ErrorCode).IsEqualTo(ErrorCodes.AccessDenied);
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+            await Assert.That(result.Message)
+                .IsEqualTo($"Trip segment with ID '{missingId}' was not found.");
         }
 
         #endregion

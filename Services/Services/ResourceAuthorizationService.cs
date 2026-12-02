@@ -1,5 +1,7 @@
-using Domain.Exceptions;
+using Domain.Common;
+using Domain.Const;
 using Infrastructure;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Services.Interfaces;
 
@@ -14,7 +16,7 @@ namespace Services.Services
             _context = context;
         }
 
-        public async Task<Guid> EnsureCanReadProfileAsync(
+        public async Task<Result<Guid>> EnsureCanReadProfileAsync(
             Guid currentUserId,
             Guid? targetUserId = null,
             CancellationToken ct = default)
@@ -30,14 +32,19 @@ namespace Services.Services
 
             if (!canRead)
             {
-                // Private profiles are reported as missing so their existence is not disclosed.
-                throw new NotFoundException($"User with ID '{resolvedUserId}' was not found.");
+                return Result<Guid>.Failure(
+                    message: "User was not found.",
+                    errorCode: ErrorCodes.NotFound,
+                    statusCode: StatusCodes.Status404NotFound);
             }
 
-            return resolvedUserId;
+            return Result<Guid>.Success(
+                message: "Profile access granted.",
+                statusCode: StatusCodes.Status200OK,
+                data: resolvedUserId);
         }
 
-        public async Task EnsureCanModifyTripAsync(
+        public async Task<Result> EnsureCanModifyTripAsync(
             Guid currentUserId,
             Guid tripId,
             CancellationToken ct = default)
@@ -50,13 +57,16 @@ namespace Services.Services
 
             if (ownerId is null)
             {
-                throw new NotFoundException($"Trip with ID '{tripId}' was not found.");
+                return Result.Failure(
+                    message: $"Trip with ID '{tripId}' was not found.",
+                    errorCode: ErrorCodes.NotFound,
+                    statusCode: StatusCodes.Status404NotFound);
             }
 
-            EnsureCanModify(currentUserId, ownerId.Value, "Trip", tripId);
+            return EnsureOwnership(currentUserId, ownerId.Value, "Trip", tripId);
         }
 
-        public async Task EnsureCanModifyTripSegmentAsync(
+        public async Task<Result> EnsureCanModifyTripSegmentAsync(
             Guid currentUserId,
             Guid segmentId,
             CancellationToken ct = default)
@@ -69,24 +79,32 @@ namespace Services.Services
 
             if (ownerId is null)
             {
-                throw new NotFoundException($"Trip segment with ID '{segmentId}' was not found.");
+                return Result.Failure(
+                    message: $"Trip segment with ID '{segmentId}' was not found.",
+                    errorCode: ErrorCodes.NotFound,
+                    statusCode: StatusCodes.Status404NotFound);
             }
 
-            EnsureCanModify(currentUserId, ownerId.Value, "Trip segment", segmentId);
+            return EnsureOwnership(currentUserId, ownerId.Value, "Trip segment", segmentId);
         }
 
-        public void EnsureCanModify(
+        private static Result EnsureOwnership(
             Guid currentUserId,
             Guid resourceOwnerId,
             string resourceName,
             Guid resourceId)
         {
-            // Profile visibility never grants mutation rights to third parties.
             if (currentUserId != resourceOwnerId)
             {
-                throw new ForbiddenException(
-                    $"{resourceName} with ID '{resourceId}' belongs to another user.");
+                return Result.Failure(
+                    message: $"{resourceName} with ID '{resourceId}' belongs to another user.",
+                    errorCode: ErrorCodes.AccessDenied,
+                    statusCode: StatusCodes.Status403Forbidden);
             }
+
+            return Result.Success(
+                message: $"{resourceName} access granted.",
+                statusCode: StatusCodes.Status200OK);
         }
     }
 }
