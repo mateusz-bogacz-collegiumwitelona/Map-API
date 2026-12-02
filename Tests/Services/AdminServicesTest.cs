@@ -2,14 +2,15 @@
 using Domain.Models;
 using Infrastructure;
 using Infrastructure.Interceptors;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Services.Accessors.Interfaces;
 using Services.Command.Admin;
+using Services.Command.List;
 using Services.Interfaces;
 using Services.Interfaces.Auth;
 using Services.Options;
@@ -20,7 +21,7 @@ using Tests.Fakes;
 
 namespace Tests.Services
 {
-    public sealed class AdminAccountServicesTest
+    public sealed class AdminServicesTest
     {
         private const string Password = "Haslo123!";
 
@@ -183,7 +184,7 @@ namespace Tests.Services
             await Context.SaveChangesAsync();
 
             var result = await Sut.GetAdminListAsync(
-                new AdminListCommand
+                new BasicListCommand
                 {
                     PageNumber = 1,
                     PageSize = 10
@@ -192,6 +193,29 @@ namespace Tests.Services
             await Assert.That(result.IsSuccess).IsTrue();
             await Assert.That(result.Data!.TotalCount).IsEqualTo(1);
             await Assert.That(result.Data.Items.Single().Id).IsEqualTo(firstAdmin.Id);
+        }
+
+        [Test]
+        public async Task GetAdminListAsync_AppliesSearchSortingAndPagination()
+        {
+            await CreateUserAsync("match-a@example.pl", RolesConst.Admin);
+            var secondMatch = await CreateUserAsync("match-b@example.pl", RolesConst.Admin);
+            await CreateUserAsync("other@example.pl", RolesConst.Admin);
+            await CreateUserAsync("match-user@example.pl", RolesConst.User);
+
+            var result = await Sut.GetAdminListAsync(
+                new BasicListCommand
+                {
+                    SearchTerm = "match",
+                    SortBy = "email",
+                    SortDescending = false,
+                    PageNumber = 2,
+                    PageSize = 1
+                });
+
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(result.Data!.TotalCount).IsEqualTo(2);
+            await Assert.That(result.Data.Items.Single().Id).IsEqualTo(secondMatch.Id);
         }
 
         [Test]
@@ -271,6 +295,53 @@ namespace Tests.Services
         }
 
         [Test]
+        public async Task EditAdminAsync_WhenOnlyFirstNameIsProvided_KeepsOtherFieldsUnchanged()
+        {
+            var editor = await CreateUserAsync("editor@example.pl", RolesConst.Admin);
+            var target = await CreateUserAsync("target@example.pl", RolesConst.Admin);
+
+            var result = await Sut.EditAdminAsync(
+                target.Id,
+                editor.Id,
+                new EditAdminCommand
+                {
+                    FirstName = "Adam"
+                });
+
+            var updated = await UserManager.FindByEmailAsync("target@example.pl");
+            var email = _emailService.SentEmails.Single();
+
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(updated).IsNotNull();
+            await Assert.That(updated!.FirstName).IsEqualTo("Adam");
+            await Assert.That(updated.LastName).IsEqualTo("Admin");
+            await Assert.That(updated.Email).IsEqualTo("target@example.pl");
+            await Assert.That(email.NewEmail).IsEqualTo("target@example.pl");
+        }
+
+        [Test]
+        public async Task EditAdminAsync_AllowsAdministratorToEditTheirOwnProfile()
+        {
+            var admin = await CreateUserAsync("admin@example.pl", RolesConst.Admin);
+
+            var result = await Sut.EditAdminAsync(
+                admin.Id,
+                admin.Id,
+                new EditAdminCommand
+                {
+                    LastName = "Nowak"
+                });
+
+            var updated = await UserManager.FindByIdAsync(admin.Id.ToString());
+
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(updated).IsNotNull();
+            await Assert.That(updated!.FirstName).IsEqualTo("Test");
+            await Assert.That(updated.LastName).IsEqualTo("Nowak");
+            await Assert.That(updated.Email).IsEqualTo("admin@example.pl");
+        }
+
+        [Test]
         public async Task DeleteAdminAsync_WhenTargetIsCaller_ReturnsForbidden()
         {
             var admin = await CreateUserAsync("admin@example.pl", RolesConst.Admin);
@@ -308,6 +379,32 @@ namespace Tests.Services
             await Assert.That(deleted.DeletedAt).IsNotNull();
             await Assert.That(revokedToken.IsRevoked).IsTrue();
             await Assert.That(revokedToken.RevokedAt).IsNotNull();
+        }
+
+        [Test]
+        public async Task PasswordResetAsync_WhenTokenIsExpired_ReturnsBadRequest()
+        {
+            var target = await CreateUserAsync("target@example.pl", RolesConst.Admin);
+
+            var tokenOptions = _scope.ServiceProvider
+                .GetRequiredService<IOptions<DataProtectionTokenProviderOptions>>();
+
+            tokenOptions.Value.TokenLifespan = TimeSpan.FromMinutes(-1);
+
+            var expiredToken = await UserManager.GeneratePasswordResetTokenAsync(target);
+
+            var result = await Sut.SetNewPasswordAsync(
+                new SetNewAdminPasswordCommand
+                {
+                    Email = target.Email!,
+                    Token = expiredToken,
+                    NewPassword = "InneHaslo123!"
+                });
+
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status400BadRequest);
+            await Assert.That(result.ErrorCode)
+                .IsEqualTo(ErrorCodes.PasswordResetTokenInvalid);
         }
 
         [Test]

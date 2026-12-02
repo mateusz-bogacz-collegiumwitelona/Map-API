@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Services.Interfaces;
 using Services.Response.Admin;
+using Api.Request.List;
 
 namespace Api.Controllers
 {
@@ -19,15 +20,15 @@ namespace Api.Controllers
         [EndpointSummary("Get administrators")]
         [EndpointDescription("Returns a paginated list of active administrator accounts.")]
         [ProducesResponseType(
-            typeof(Result<PagedResult<AdminResponse>>),
-            StatusCodes.Status200OK)]
-        [HttpGet("list")]
+        typeof(Result<PagedResult<AdminResponse>>),
+        StatusCodes.Status200OK)]
+        [HttpGet]
         public async Task<IActionResult> GetAdminListAsync(
-            [FromQuery] AdminListRequest request,
+            [FromQuery] BasicListRequest request,
             [FromServices] IAdminServices adminAccounts,
-            [FromServices] AdminAccountMapper mapper)
+            [FromServices] ListMapper mapper)
         {
-            var result = await adminAccounts.GetAdminListAsync(mapper.ToList(request));
+            var result = await adminAccounts.GetAdminListAsync(mapper.MapBasicList(request));
             return HandleResult(result);
         }
 
@@ -35,7 +36,7 @@ namespace Api.Controllers
         [EndpointDescription(
             "Creates an administrator account, confirms its email address, assigns the Admin role and sends a welcome email.")]
         [ProducesResponseType(typeof(Result), StatusCodes.Status201Created)]
-        [HttpPost("add")]
+        [HttpPost]
         public async Task<IActionResult> AddAdminAsync(
             [FromBody] CreateAdminRequest request,
             [FromServices] IAdminServices adminAccounts,
@@ -52,7 +53,7 @@ namespace Api.Controllers
         [EndpointDescription(
             "Updates an administrator's first name, last name and email, then sends a notification email.")]
         [ProducesResponseType(typeof(Result), StatusCodes.Status200OK)]
-        [HttpPut("edit/{adminId:guid}")]
+        [HttpPatch("{adminId:guid}")]
         public async Task<IActionResult> EditAdminAsync(
             [FromRoute] Guid adminId,
             [FromBody] EditAdminRequest request,
@@ -71,7 +72,7 @@ namespace Api.Controllers
         [EndpointDescription(
             "Soft-deletes another administrator and revokes their active refresh tokens. Administrators cannot delete themselves.")]
         [ProducesResponseType(typeof(Result), StatusCodes.Status200OK)]
-        [HttpDelete("delete/{adminId:guid}")]
+        [HttpDelete("{adminId:guid}")]
         public async Task<IActionResult> DeleteAdminAsync(
             [FromRoute] Guid adminId,
             [FromServices] IAdminServices adminAccounts)
@@ -84,7 +85,7 @@ namespace Api.Controllers
         [EndpointDescription(
             "Generates a time-limited password reset token for another administrator and emails the reset link.")]
         [ProducesResponseType(typeof(Result), StatusCodes.Status200OK)]
-        [HttpPost("password-reset/{adminId:guid}")]
+        [HttpPost("{adminId:guid}/password-reset")]
         [EnableRateLimiting(RateLimitingConfiguration.AuthPolicy)]
         public async Task<IActionResult> TriggerPasswordResetAsync(
             [FromRoute] Guid adminId,
@@ -102,7 +103,7 @@ namespace Api.Controllers
         [EndpointDescription(
             "Validates a time-limited password reset token and sets a new password for the administrator identified by the request.")]
         [ProducesResponseType(typeof(Result), StatusCodes.Status200OK)]
-        [HttpPost("set-new-password")]
+        [HttpPost("password-reset")]
         [EnableRateLimiting(RateLimitingConfiguration.AuthPolicy)]
         public async Task<IActionResult> SetNewPasswordAsync(
             [FromBody] SetNewAdminPasswordRequest request,

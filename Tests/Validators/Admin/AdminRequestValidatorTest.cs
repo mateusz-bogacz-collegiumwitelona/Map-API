@@ -5,7 +5,7 @@ using FluentValidation.TestHelper;
 
 namespace Tests.Validators.Admin
 {
-    public sealed class AdminAccountRequestValidatorTest
+    public sealed class AdminServicesRequestValidatorTest
     {
         [Test]
         public async Task CreateAdmin_WhenRequestIsValid_ShouldPass()
@@ -16,7 +16,8 @@ namespace Tests.Validators.Admin
                     FirstName = "Jan",
                     LastName = "Kowalski",
                     Email = "jan@example.pl",
-                    Password = "Haslo123!"
+                    Password = "Haslo123!",
+                    ConfirmPassword = "Haslo123!"
                 });
 
             await Assert.That(result.IsValid).IsTrue();
@@ -31,11 +32,50 @@ namespace Tests.Validators.Admin
                     FirstName = "Jan",
                     LastName = "Kowalski",
                     Email = "jan@example.pl",
-                    Password = "weak"
+                    Password = "weak",
+                    ConfirmPassword = "weak"
                 });
 
             result.ShouldHaveValidationErrorFor(request => request.Password)
                 .WithErrorCode(ErrorCodes.ValidationError);
+        }
+
+        [Test]
+        public async Task CreateAdmin_WhenPasswordsDoNotMatch_ShouldFail()
+        {
+            var result = await new CreateAdminRequestValidator().TestValidateAsync(
+                new CreateAdminRequest
+                {
+                    FirstName = "Jan",
+                    LastName = "Kowalski",
+                    Email = "jan@example.pl",
+                    Password = "Haslo123!",
+                    ConfirmPassword = "InneHaslo123!"
+                });
+
+            result.ShouldHaveValidationErrorFor(request => request.ConfirmPassword)
+                .WithErrorCode(ErrorCodes.ValidationError);
+        }
+
+        [Test]
+        public async Task EditAdmin_WhenOnlyEmailIsProvided_ShouldPass()
+        {
+            var result = await new EditAdminRequestValidator().TestValidateAsync(
+                new EditAdminRequest
+                {
+                    Email = "new@example.pl"
+                });
+
+            await Assert.That(result.IsValid).IsTrue();
+        }
+
+        [Test]
+        public async Task EditAdmin_WhenAllFieldsAreEmpty_ShouldFail()
+        {
+            var result = await new EditAdminRequestValidator().TestValidateAsync(
+                new EditAdminRequest());
+
+            await Assert.That(result.IsValid).IsFalse();
         }
 
         [Test]
@@ -66,16 +106,6 @@ namespace Tests.Validators.Admin
 
             result.ShouldHaveValidationErrorFor(request => request.Token)
                 .WithErrorCode(ErrorCodes.PasswordResetTokenInvalid);
-        }
-
-        [Test]
-        public async Task AdminList_WhenPageSizeExceedsLimit_ShouldFail()
-        {
-            var result = await new AdminListRequestValidator().TestValidateAsync(
-                new AdminListRequest { PageSize = 101 });
-
-            result.ShouldHaveValidationErrorFor(request => request.PageSize)
-                .WithErrorCode(ErrorCodes.PageSizeInvalid);
         }
     }
 }

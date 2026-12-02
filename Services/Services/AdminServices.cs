@@ -10,12 +10,13 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Services.Accessors.Interfaces;
 using Services.Command.Admin;
+using Services.Command.List;
 using Services.Helpers;
 using Services.Interfaces;
 using Services.Interfaces.Auth;
 using Services.Options;
 using Services.Response.Admin;
-using System.Data.Common;
+using Services.QueryExtension;
 
 namespace Services.Services
 {
@@ -52,76 +53,29 @@ namespace Services.Services
             _ctAccessor = ctAccessor;
         }
 
-        public async Task<Result<PagedResult<AdminResponse>>> GetAdminListAsync(
-            AdminListCommand command,
+        public Task<Result<PagedResult<AdminResponse>>> GetAdminListAsync(
+            BasicListCommand command,
             CancellationToken cancellationToken = default)
-        {
-            var token = _ctAccessor.ResolveCancellationToken(cancellationToken);
-
-            var query = _context.Users
+            => _context.Users
                 .AsNoTracking()
-                .Where(user => _context.UserRoles
-                    .Where(userRole => userRole.UserId == user.Id)
-                    .Join(
-                        _context.Roles,
-                        userRole => userRole.RoleId,
-                        role => role.Id,
-                        (_, role) => role.Name)
-                    .Any(roleName => roleName == RolesConst.Admin));
-
-            if (!string.IsNullOrWhiteSpace(command.SearchTerm))
-            {
-                var searchPattern = $"%{command.SearchTerm.Trim()}%";
-
-                query = query.Where(user =>
-                    EF.Functions.ILike(
-                        EF.Functions.Unaccent(user.FirstName),
-                        EF.Functions.Unaccent(searchPattern))
-                    || EF.Functions.ILike(
-                        EF.Functions.Unaccent(user.LastName),
-                        EF.Functions.Unaccent(searchPattern))
-                    || (user.Email != null
-                        && EF.Functions.ILike(
-                            EF.Functions.Unaccent(user.Email),
-                            EF.Functions.Unaccent(searchPattern))));
-            }
-
-            query = command.SortBy?.ToLowerInvariant() switch
-            {
-                "firstname" => command.SortDescending
-                    ? query.OrderByDescending(user => user.FirstName).ThenBy(user => user.Id)
-                    : query.OrderBy(user => user.FirstName).ThenBy(user => user.Id),
-
-                "lastname" => command.SortDescending
-                    ? query.OrderByDescending(user => user.LastName).ThenBy(user => user.Id)
-                    : query.OrderBy(user => user.LastName).ThenBy(user => user.Id),
-
-                "email" => command.SortDescending
-                    ? query.OrderByDescending(user => user.Email).ThenBy(user => user.Id)
-                    : query.OrderBy(user => user.Email).ThenBy(user => user.Id),
-
-                _ => command.SortDescending
-                    ? query.OrderByDescending(user => user.CreatedAt).ThenBy(user => user.Id)
-                    : query.OrderBy(user => user.CreatedAt).ThenBy(user => user.Id)
-            };
-
-            var response = query.Select(user => new AdminResponse
-            {
-                Id = user.Id,
-                FirstName = user.FirstName,
-                LastName = user.LastName,
-                Email = user.Email ?? string.Empty,
-                CreatedAt = user.CreatedAt,
-                UpdatedAt = user.UpdatedAt
-            });
-
-            return await response.ToPagedResultAsync(
-                command.PageNumber,
-                command.PageSize,
-                _logger,
-                "Administrators",
-                token);
-        }
+                .ApplyAdminRoleFilter(_context)
+                .ApplyAdminSearch(command.SearchTerm)
+                .ApplyAdminSorting(command.SortBy, command.SortDescending)
+                .Select(user => new AdminResponse
+                {
+                    Id = user.Id,
+                    FirstName = user.FirstName,
+                    LastName = user.LastName,
+                    Email = user.Email ?? string.Empty,
+                    CreatedAt = user.CreatedAt,
+                    UpdatedAt = user.UpdatedAt
+                })
+                .ToPagedResultAsync(
+                    command.PageNumber,
+                    command.PageSize,
+                    _logger,
+                    "Administrators",
+                    _ctAccessor.ResolveCancellationToken(cancellationToken));
 
         public async Task<Result> CreateAdminAsync(
             CreateAdminCommand command,
@@ -195,41 +149,63 @@ namespace Services.Services
                 return AdminNotFound();
             }
 
-            var userWithEmail = await _userManager.FindByEmailAsync(command.Email);
-
-            if (userWithEmail is not null && userWithEmail.Id != admin.Id)
-            {
-                return EmailTaken();
-            }
-
             var oldFirstName = admin.FirstName;
             var oldLastName = admin.LastName;
             var oldEmail = admin.Email ?? string.Empty;
+
+            var newEmail = string.IsNullOrWhiteSpace(command.Email)
+                ? oldEmail
+                : command.Email.Trim();
+
+            var emailChanged = !string.Equals(
+                newEmail,
+                oldEmail,
+                StringComparison.OrdinalIgnoreCase);
+
+            if (emailChanged)
+            {
+                var userWithEmail = await _userManager.FindByEmailAsync(newEmail);
+
+                if (userWithEmail is not null && userWithEmail.Id != admin.Id)
+                {
+                    return EmailTaken();
+                }
+            }
 
             await using var transaction =
                 await _context.Database.BeginTransactionAsync(token);
 
             try
             {
-                admin.FirstName = command.FirstName;
-                admin.LastName = command.LastName;
-
-                var emailResult = await _userManager.SetEmailAsync(admin, command.Email);
-
-                if (!emailResult.Succeeded)
+                if (!string.IsNullOrWhiteSpace(command.FirstName))
                 {
-                    return IdentityFailure(emailResult);
+                    admin.FirstName = command.FirstName;
                 }
 
-                var userNameResult =
-                    await _userManager.SetUserNameAsync(admin, command.Email);
-
-                if (!userNameResult.Succeeded)
+                if (!string.IsNullOrWhiteSpace(command.LastName))
                 {
-                    return IdentityFailure(userNameResult);
+                    admin.LastName = command.LastName;
                 }
 
-                admin.EmailConfirmed = true;
+                if (emailChanged)
+                {
+                    var emailResult = await _userManager.SetEmailAsync(admin, newEmail);
+
+                    if (!emailResult.Succeeded)
+                    {
+                        return IdentityFailure(emailResult);
+                    }
+
+                    var userNameResult =
+                        await _userManager.SetUserNameAsync(admin, newEmail);
+
+                    if (!userNameResult.Succeeded)
+                    {
+                        return IdentityFailure(userNameResult);
+                    }
+
+                    admin.EmailConfirmed = true;
+                }
 
                 var updateResult = await _userManager.UpdateAsync(admin);
 

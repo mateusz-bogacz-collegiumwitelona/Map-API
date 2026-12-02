@@ -1,5 +1,6 @@
 ﻿using Domain.Common;
 using Services.Command.Admin;
+using Services.Command.List;
 using Services.Response.Admin;
 
 namespace Services.Interfaces
@@ -7,7 +8,7 @@ namespace Services.Interfaces
     public interface IAdminServices
     {
         Task<Result<PagedResult<AdminResponse>>> GetAdminListAsync(
-            AdminListCommand command,
+            BasicListCommand command,
             CancellationToken cancellationToken = default);
 
         Task<Result> CreateAdminAsync(
