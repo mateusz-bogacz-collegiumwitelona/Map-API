@@ -51,6 +51,7 @@
         public const string RouteInvalid = "TRIP_008";
         public const string DistanceInvalid = "TRIP_009";
         public const string RouteEndpointsMismatch = "TRIP_010";
+        public const string WaypointsInvalid = "TRIP_011";
         #endregion
 
         #region Verification

@@ -1,5 +1,6 @@
 using Domain.Common;
 using Domain.Const;
+using Domain.Enum;
 using Domain.Exceptions;
 using Domain.Models;
 using Infrastructure;
@@ -10,6 +11,7 @@ using NetTopologySuite.Geometries;
 using NetTopologySuite.Simplify;
 using Services.Accessors.Interfaces;
 using Services.Command.List;
+using Services.Command.RoadRouting;
 using Services.Command.Trip;
 using Services.Helpers;
 using Services.Interfaces;
@@ -23,6 +25,7 @@ namespace Services.Services
         private readonly AppDbContext _context;
         private readonly ILogger<TripServices> _logger;
         private readonly ICancellationTokenAccessor _ctAccessor;
+        private readonly IRoadRoutingServices _roadRouting;
 
         private CancellationToken _ct => _ctAccessor.Token;
         private CancellationToken CancellationToken => _ct;
@@ -32,11 +35,13 @@ namespace Services.Services
         public TripServices(
             AppDbContext context,
             ILogger<TripServices> logger,
-            ICancellationTokenAccessor ctAccessor)
+            ICancellationTokenAccessor ctAccessor,
+            IRoadRoutingServices roadRouting)
         {
             _context = context;
             _logger = logger;
             _ctAccessor = ctAccessor;
+            _roadRouting = roadRouting;
         }
 
         public async Task<Result<List<TripRouteResponse>>> GetTripRoutesAsync(Guid currentUserId, Guid? targetUserId = null, int? year = null)
@@ -76,7 +81,8 @@ namespace Services.Services
                             IsFallbackRoute = s.IsFallbackRoute,
                             OriginName = s.OriginPlace.Name,
                             DestinationName = s.DestinationPlace.Name,
-                            Coordinates = ToCoordinates(s.Geometry)
+                            Coordinates = ToCoordinates(s.Geometry),
+                            Waypoints = ToGeoCoordinates(s.Waypoints)
                         })
                         .ToList()
                 })
@@ -244,6 +250,16 @@ namespace Services.Services
                     statusCode: StatusCodes.Status404NotFound);
             }
 
+            if (found.Segment.TransportType == TransportTypeEnum.Car)
+            {
+                _logger.LogWarning("Route upload for car segment ID: {SegmentId} was rejected because car routes are calculated by the server", segmentId);
+
+                return Result.Failure(
+                    message: "Routes of car stages are calculated by the server and cannot be uploaded.",
+                    errorCode: ErrorCodes.RouteInvalid,
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
             if (!IsNear(points[0], found.Origin) || !IsNear(points[^1], found.Destination))
             {
                 _logger.LogWarning("Route for segment ID: {SegmentId} does not connect its origin and destination", segmentId);
@@ -301,9 +317,6 @@ namespace Services.Services
         {
             var (startDate, endDate) = NormalizeDates(command);
 
-            await using var transaction =
-                await _context.Database.BeginTransactionAsync(CancellationToken);
-
             var trip = new Trip
             {
                 UserId = userId,
@@ -313,16 +326,10 @@ namespace Services.Services
                 EndDate = endDate
             };
 
-            _context.Trips.Add(trip);
-
-            await _context.SaveChangesAsync(CancellationToken);
-
             var segmentsResult = await CreateSegmentsAsync(trip, command.Segments);
 
             if (!segmentsResult.IsSuccess)
             {
-                await transaction.RollbackAsync(CancellationToken);
-
                 return Result<TripDetailsResponse>.Failure(
                     message: segmentsResult.Message ?? "A trip point is invalid.",
                     errorCode: segmentsResult.ErrorCode ?? ErrorCodes.TripPointInvalid,
@@ -330,6 +337,13 @@ namespace Services.Services
             }
 
             var segments = segmentsResult.Data!;
+
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(CancellationToken);
+
+            _context.Trips.Add(trip);
+
+            await _context.SaveChangesAsync(CancellationToken);
 
             _context.TripSegments.AddRange(segments);
             AddVisitedCountries(trip, segments);
@@ -355,9 +369,6 @@ namespace Services.Services
         {
             var (startDate, endDate) = NormalizeDates(command);
 
-            await using var transaction =
-                await _context.Database.BeginTransactionAsync(CancellationToken);
-
             var trip = await _context.Trips
                 .FirstOrDefaultAsync(
                     item => item.Id == tripId && item.UserId == userId,
@@ -365,8 +376,6 @@ namespace Services.Services
 
             if (trip is null)
             {
-                await transaction.RollbackAsync(CancellationToken);
-
                 return Result<TripDetailsResponse>.Failure(
                     message: "Trip was not found.",
                     errorCode: ErrorCodes.NotFound,
@@ -376,6 +385,22 @@ namespace Services.Services
             var existingSegments = await _context.TripSegments
                 .Where(segment => segment.TripId == tripId)
                 .ToListAsync(CancellationToken);
+
+            var segmentsResult = await CreateSegmentsAsync(
+                trip,
+                command.Segments,
+                existingSegments);
+
+            if (!segmentsResult.IsSuccess)
+            {
+                return Result<TripDetailsResponse>.Failure(
+                    message: segmentsResult.Message ?? "A trip point is invalid.",
+                    errorCode: segmentsResult.ErrorCode ?? ErrorCodes.TripPointInvalid,
+                    statusCode: segmentsResult.StatusCode);
+            }
+
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(CancellationToken);
 
             var existingVisits = await _context.VisitedCountries
                 .Where(visit => visit.TripId == tripId)
@@ -389,21 +414,6 @@ namespace Services.Services
             trip.EndDate = endDate;
 
             await _context.SaveChangesAsync(CancellationToken);
-
-            var segmentsResult = await CreateSegmentsAsync(
-                trip,
-                command.Segments,
-                existingSegments);
-
-            if (!segmentsResult.IsSuccess)
-            {
-                await transaction.RollbackAsync(CancellationToken);
-
-                return Result<TripDetailsResponse>.Failure(
-                    message: segmentsResult.Message ?? "A trip point is invalid.",
-                    errorCode: segmentsResult.ErrorCode ?? ErrorCodes.TripPointInvalid,
-                    statusCode: segmentsResult.StatusCode);
-            }
 
             var updatedSegments = segmentsResult.Data!;
             var existingSegmentIds = existingSegments
@@ -554,12 +564,14 @@ namespace Services.Services
                 var command = commands[index];
                 var origin = placesById[command.Origin.PlaceId];
                 var destination = placesById[command.Destination.PlaceId];
+                var waypoints = command.Waypoints ?? [];
 
                 var existingSegment = existingSegments?.FirstOrDefault(segment =>
                     !matchedSegmentIds.Contains(segment.Id) &&
                     segment.OriginPlaceId == origin.Id &&
                     segment.DestinationPlaceId == destination.Id &&
-                    segment.TransportType == command.TransportType);
+                    segment.TransportType == command.TransportType &&
+                    HasSameWaypoints(segment.Waypoints, waypoints));
 
                 if (existingSegment is not null)
                 {
@@ -582,7 +594,7 @@ namespace Services.Services
                     SRID = GeoConst.SRID
                 };
 
-                segments.Add(new TripSegment
+                var segment = new TripSegment
                 {
                     Trip = trip,
                     OrderIndex = index,
@@ -595,8 +607,16 @@ namespace Services.Services
                         origin.Location,
                         destination.Location),
                     Geometry = geometry,
-                    IsFallbackRoute = true
-                });
+                    IsFallbackRoute = true,
+                    Waypoints = ToMultiPoint(waypoints)
+                };
+
+                if (segment.TransportType == TransportTypeEnum.Car)
+                {
+                    await ApplyRoadRouteAsync(segment, origin, destination, waypoints);
+                }
+
+                segments.Add(segment);
             }
 
             return Result<List<TripSegment>>.Success(
@@ -604,6 +624,64 @@ namespace Services.Services
                 statusCode: StatusCodes.Status200OK,
                 data: segments);
         }
+
+        private async Task ApplyRoadRouteAsync(
+            TripSegment segment,
+            Place origin,
+            Place destination,
+            IReadOnlyList<RoutePointCommand> waypoints)
+        {
+            var route = await _roadRouting.GetRoadRouteAsync(new RoadRouteCommand
+            {
+                Origin = ToGeoCoordinate(origin.Location),
+                Destination = ToGeoCoordinate(destination.Location),
+                Waypoints = waypoints
+                    .Select(waypoint => new GeoCoordinate
+                    {
+                        Latitude = waypoint.Latitude,
+                        Longitude = waypoint.Longitude
+                    })
+                    .ToList()
+            });
+
+            segment.UpdateRoute(route.Geometry, route.DistanceKm, route.IsFallbackRoute);
+        }
+
+        private static bool HasSameWaypoints(
+            MultiPoint? storedWaypoints,
+            IReadOnlyList<RoutePointCommand> waypoints)
+        {
+            var coordinates = storedWaypoints?.Coordinates ?? [];
+
+            return coordinates.Length == waypoints.Count
+                && coordinates
+                    .Zip(waypoints)
+                    .All(pair =>
+                        pair.First.Y == pair.Second.Latitude &&
+                        pair.First.X == pair.Second.Longitude);
+        }
+
+        private static MultiPoint? ToMultiPoint(IReadOnlyList<RoutePointCommand> waypoints)
+        {
+            if (waypoints.Count == 0)
+            {
+                return null;
+            }
+
+            var points = waypoints
+                .Select(waypoint => new Point(waypoint.Longitude, waypoint.Latitude) { SRID = GeoConst.SRID })
+                .ToArray();
+
+            return new MultiPoint(points) { SRID = GeoConst.SRID };
+        }
+
+        private static GeoCoordinate ToGeoCoordinate(Point point)
+            => new() { Latitude = point.Y, Longitude = point.X };
+
+        private static List<GeoCoordinate> ToGeoCoordinates(MultiPoint? waypoints)
+            => waypoints?.Coordinates
+                .Select(coordinate => new GeoCoordinate { Latitude = coordinate.Y, Longitude = coordinate.X })
+                .ToList() ?? [];
 
         private void AddVisitedCountries(
             Trip trip,
@@ -697,7 +775,8 @@ namespace Services.Services
                             Name = segment.DestinationPlace.Name,
                             Latitude = segment.DestinationPlace.Location.Y,
                             Longitude = segment.DestinationPlace.Location.X
-                        }
+                        },
+                        Waypoints = ToGeoCoordinates(segment.Waypoints)
                     })
                     .ToList()
             };

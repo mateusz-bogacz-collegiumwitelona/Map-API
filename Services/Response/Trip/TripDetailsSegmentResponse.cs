@@ -10,6 +10,7 @@ namespace Services.Response.Trip
         public required bool IsFallbackRoute { get; init; }
         public required TripPointResponse Origin { get; init; }
         public required TripPointResponse Destination { get; init; }
+        public required List<GeoCoordinate> Waypoints { get; init; }
         public required Guid SegmentId { get; init; }
     }
 }
