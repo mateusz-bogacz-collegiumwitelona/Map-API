@@ -1,4 +1,5 @@
 ﻿using Api.Request.Trip;
+using Api.Validators.Rule;
 using Domain.Const;
 using FluentValidation;
 using Domain.Enum;
@@ -62,6 +63,12 @@ namespace Api.Validators.Validators.Trip
             return false;
         }
 
+        private static bool IsCar(string? transportType)
+            => string.Equals(
+                transportType,
+                nameof(TransportTypeEnum.Car),
+                System.StringComparison.OrdinalIgnoreCase);
+
         private static bool HaveContinuousSegments(
         IReadOnlyList<TripSegmentRequest>? segments)
         {
@@ -107,6 +114,23 @@ namespace Api.Validators.Validators.Trip
                 RuleFor(x => x.TransportType)
                     .Must(IsValidTransportType)
                     .WithErrorCode(ErrorCodes.TripTransportTypeInvalid);
+
+                RuleFor(x => x.Waypoints)
+                    .Empty()
+                    .WithErrorCode(ErrorCodes.WaypointsInvalid)
+                    .When(x => !IsCar(x.TransportType));
+
+                When(x => x.Waypoints != null, () =>
+                {
+                    RuleFor(x => x.Waypoints!.Count)
+                        .LessThanOrEqualTo(RoadRoutingConst.MaxWaypoints)
+                        .WithErrorCode(ErrorCodes.WaypointsInvalid)
+                        .DependentRules(() =>
+                        {
+                            RuleForEach(x => x.Waypoints)
+                                .ApplyRoutePointRules(ErrorCodes.WaypointsInvalid);
+                        });
+                });
             }
         }
 

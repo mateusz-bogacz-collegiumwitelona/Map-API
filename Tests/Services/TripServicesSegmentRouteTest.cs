@@ -112,7 +112,8 @@ namespace Tests.Services
             _sut = new TripServices(
                 _context,
                 new LoggerFactory().CreateLogger<TripServices>(),
-                new FakeCancellationTokenAccessor());
+                new FakeCancellationTokenAccessor(),
+                new FakeRoadRoutingServices());
         }
 
         [After(Test)]
@@ -160,7 +161,7 @@ namespace Tests.Services
 
         private async Task<TripSegment> AddSegmentAsync(
             Trip trip,
-            TransportTypeEnum transportType = TransportTypeEnum.Car,
+            TransportTypeEnum transportType = TransportTypeEnum.Plane,
             Place? origin = null,
             Place? destination = null)
         {
@@ -265,11 +266,10 @@ namespace Tests.Services
         }
 
         [Test]
-        [Arguments(TransportTypeEnum.Car)]
         [Arguments(TransportTypeEnum.Plane)]
         [Arguments(TransportTypeEnum.Train)]
         [Arguments(TransportTypeEnum.Other)]
-        public async Task UpdateSegmentRouteAsync_ShouldStoreRouteForEveryTransportType(TransportTypeEnum transportType)
+        public async Task UpdateSegmentRouteAsync_ShouldStoreRouteForEveryTransportTypeExceptCar(TransportTypeEnum transportType)
         {
             // Arrange
             var user = await AddUserAsync();
@@ -285,6 +285,27 @@ namespace Tests.Services
             var stored = await ReloadSegmentAsync(segment.Id);
             await Assert.That(stored.TransportType).IsEqualTo(transportType);
             await Assert.That(stored.Geometry.NumPoints).IsEqualTo(3);
+            await Assert.That(stored.IsFallbackRoute).IsTrue();
+        }
+
+        [Test]
+        public async Task UpdateSegmentRouteAsync_WhenSegmentIsCar_ShouldReturnRouteInvalidAndKeepRoute()
+        {
+            // Arrange
+            var user = await AddUserAsync();
+            var trip = await AddTripAsync(user);
+            var segment = await AddSegmentAsync(trip, TransportTypeEnum.Car);
+
+            // Act
+            var result = await _sut.UpdateSegmentRouteAsync(user.Id, segment.Id, KrakowToRome(1073.42m, isFallbackRoute: false));
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status400BadRequest);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.RouteInvalid);
+
+            var stored = await ReloadSegmentAsync(segment.Id);
+            await Assert.That(stored.Geometry.NumPoints).IsEqualTo(2);
             await Assert.That(stored.IsFallbackRoute).IsTrue();
         }
 
@@ -569,7 +590,7 @@ namespace Tests.Services
             // Arrange
             var user = await AddUserAsync();
             var trip = await AddTripAsync(user);
-            var segment = await AddSegmentAsync(trip, TransportTypeEnum.Car, _krakow, _krakow);
+            var segment = await AddSegmentAsync(trip, TransportTypeEnum.Other, _krakow, _krakow);
             var roundedDown = Math.Round(RouteKm((50.06, 19.94), (50.06273, 19.94)), 2);
 
             // Act
@@ -680,7 +701,7 @@ namespace Tests.Services
             // Arrange
             var user = await AddUserAsync();
             var trip = await AddTripAsync(user);
-            var segment = await AddSegmentAsync(trip, TransportTypeEnum.Car, _krakow, _krakow);
+            var segment = await AddSegmentAsync(trip, TransportTypeEnum.Other, _krakow, _krakow);
 
             // Act
             var result = await _sut.UpdateSegmentRouteAsync(user.Id, segment.Id, Command(0.01m, false, (50.06, 19.94), (50.06, 19.94), (50.06, 19.94)));

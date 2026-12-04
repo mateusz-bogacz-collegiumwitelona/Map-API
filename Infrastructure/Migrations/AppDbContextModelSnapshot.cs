@@ -278,6 +278,9 @@ namespace Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<MultiPoint>("Waypoints")
+                        .HasColumnType("geometry(MultiPoint, 4326)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DestinationPlaceId");

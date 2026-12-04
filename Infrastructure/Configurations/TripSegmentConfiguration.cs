@@ -17,6 +17,9 @@ namespace Infrastructure.Configurations
 
             builder.HasIndex(s => s.Geometry).HasMethod("gist");
 
+            builder.Property(s => s.Waypoints)
+                .HasColumnType("geometry(MultiPoint, 4326)");
+
             builder.HasOne(s => s.Trip)
                 .WithMany()
                 .HasForeignKey(s => s.TripId)
