@@ -159,7 +159,6 @@ namespace Infrastructure.Seeders
                 }
             };
             await _context.TripSegments.AddRangeAsync(segments1);
-            AddVisitedCountries(user, trip1, segments1);
 
             var trip2 = new Trip
             {
@@ -210,7 +209,6 @@ namespace Infrastructure.Seeders
                 }
             };
             await _context.TripSegments.AddRangeAsync(segments2);
-            AddVisitedCountries(user, trip2, segments2);
 
             var trip3 = new Trip
             {
@@ -238,7 +236,6 @@ namespace Infrastructure.Seeders
                 }
             };
             await _context.TripSegments.AddRangeAsync(segments3);
-            AddVisitedCountries(user, trip3, segments3);
         }
 
         private async Task SeedRandomTripsForUserAsync(
@@ -307,25 +304,6 @@ namespace Infrastructure.Seeders
                 }
 
                 await _context.TripSegments.AddRangeAsync(segments);
-                AddVisitedCountries(user, trip, segments);
-            }
-        }
-
-        private void AddVisitedCountries(User user, Trip trip, IEnumerable<TripSegment> segments)
-        {
-            var distinctCountryIds = segments
-                .SelectMany(s => new[] { s.OriginPlace.CountryId, s.DestinationPlace.CountryId })
-                .Distinct();
-
-            foreach (var countryId in distinctCountryIds)
-            {
-                _context.VisitedCountries.Add(new VisitedCountry
-                {
-                    UserId = user.Id,
-                    Trip = trip,
-                    CountryId = countryId,
-                    Year = trip.StartDate.Year
-                });
             }
         }
 
