@@ -31,6 +31,9 @@ services:
       - Smtp__FromName=${MAIL_FROM_NAME}
       - Smtp__Username=${SMTP_USERNAME}
       - Smtp__Password=${SMTP_PASSWORD}
+      - RoadRouting__BaseUrl=${ROAD_ROUTING_BASE_URL:-https://api.heigit.org/openrouteservice}
+      - RoadRouting__ApiKey=${ROAD_ROUTING_API_KEY}
+      - RoadRouting__TimeoutSeconds=${ROAD_ROUTING_TIMEOUT_SECONDS:-5}
       - SEED_ADMIN_EMAIL=${SEED_ADMIN_EMAIL}
       - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD}
     ports:
