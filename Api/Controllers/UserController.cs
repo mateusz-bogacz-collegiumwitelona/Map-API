@@ -58,7 +58,7 @@ namespace Api.Controllers
         }
 
         [EndpointSummary("Search public user profiles")]
-        [EndpointDescription("Returns a paginated list of active, public, non-admin user profiles matching the search term by first or last name. Matching is case-insensitive and partial; multi-word terms require every word to match either name. Supports sorting by firstName, lastName or createdAt; sortDescending defaults to false. When sortBy is omitted, results are ordered by firstName ascending. Returns summary fields only.")]
+        [EndpointDescription("Returns a paginated list of active, public, non-admin user profiles matching the search term by first or last name. Matching is case-insensitive and partial; multi-word terms require every word to match either name. Supports sorting by firstName, lastName or createdAt; sortDescending defaults to true. When sortBy is omitted, results are ordered by firstName ascending. Returns summary fields only.")]
         [ProducesResponseType(typeof(Result<PagedResult<UserSummaryResponse>>), StatusCodes.Status200OK)]
         [HttpGet("search")]
         [Authorize]
@@ -68,13 +68,6 @@ namespace Api.Controllers
             [FromServices] ListMapper mapper)
         {
             var command = mapper.MapBasicList(request);
-
-            // BasicListRequest inherits the shared list default of descending order.
-            // Public search defaults to ascending unless sortDescending is explicitly supplied.
-            if (!Request.Query.ContainsKey(nameof(SimpleListRequest.SortDescending)))
-            {
-                command = command with { SortDescending = false };
-            }
 
             var result = await user.SearchUsersAsync(command);
             return HandleResult(result);
