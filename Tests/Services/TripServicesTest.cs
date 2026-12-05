@@ -111,7 +111,7 @@ namespace Tests.Services
                 _context,
                 new LoggerFactory().CreateLogger<TripServices>(),
                 new FakeCancellationTokenAccessor(),
-                new ResourceAuthorizationService(_context));
+                new ResourceAuthorizationServices(_context));
         }
 
         [After(Test)]
@@ -1231,7 +1231,7 @@ namespace Tests.Services
                 _context,
                 new LoggerFactory().CreateLogger<TripServices>(),
                 new FakeCancellationTokenAccessor(),
-                new ResourceAuthorizationService(_context));
+                new ResourceAuthorizationServices(_context));
         }
 
         private async Task SetDistinctCountryBoundariesAsync()

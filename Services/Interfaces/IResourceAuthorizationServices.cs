@@ -2,7 +2,7 @@ using Domain.Common;
 
 namespace Services.Interfaces
 {
-    public interface IResourceAuthorizationService
+    public interface IResourceAuthorizationServices
     {
         Task<Result<Guid>> EnsureCanReadProfileAsync(
             Guid currentUserId,

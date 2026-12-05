@@ -22,7 +22,7 @@ namespace Services.Services
         private readonly AppDbContext _context;
         private readonly ILogger<TripServices> _logger;
         private readonly ICancellationTokenAccessor _ctAccessor;
-        private readonly IResourceAuthorizationService _authorization;
+        private readonly IResourceAuthorizationServices _authorization;
 
         private CancellationToken _ct => _ctAccessor.Token;
         private CancellationToken CancellationToken => _ct;
@@ -33,7 +33,7 @@ namespace Services.Services
             AppDbContext context,
             ILogger<TripServices> logger,
             ICancellationTokenAccessor ctAccessor,
-            IResourceAuthorizationService authorization)
+            IResourceAuthorizationServices authorization)
         {
             _context = context;
             _logger = logger;

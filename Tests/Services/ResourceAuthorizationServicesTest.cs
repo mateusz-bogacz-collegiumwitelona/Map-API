@@ -14,14 +14,14 @@ using Testcontainers.PostgreSql;
 namespace Tests.Services
 {
     [NotInParallel]
-    public class ResourceAuthorizationServiceTest
+    public class ResourceAuthorizationServicesTest
     {
         private AppDbContext _context = null!;
         private static PostgreSqlContainer _dbContainer = null!;
         private static string _connectionString = null!;
         private string _currentSchema = null!;
 
-        private IResourceAuthorizationService _sut = null!;
+        private IResourceAuthorizationServices _sut = null!;
 
         [Before(Class)]
         public static async Task SetupClassAsync()
@@ -70,7 +70,7 @@ namespace Tests.Services
             var createScript = _context.Database.GenerateCreateScript();
             await _context.Database.ExecuteSqlRawAsync(createScript);
 
-            _sut = new ResourceAuthorizationService(_context);
+            _sut = new ResourceAuthorizationServices(_context);
         }
 
         [After(Test)]

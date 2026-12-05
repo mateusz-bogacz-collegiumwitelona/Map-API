@@ -7,11 +7,11 @@ using Services.Interfaces;
 
 namespace Services.Services
 {
-    public class ResourceAuthorizationService : IResourceAuthorizationService
+    public class ResourceAuthorizationServices : IResourceAuthorizationServices
     {
         private readonly AppDbContext _context;
 
-        public ResourceAuthorizationService(AppDbContext context)
+        public ResourceAuthorizationServices(AppDbContext context)
         {
             _context = context;
         }
