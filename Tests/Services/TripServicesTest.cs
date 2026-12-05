@@ -110,7 +110,8 @@ namespace Tests.Services
             _sut = new TripServices(
                 _context,
                 new LoggerFactory().CreateLogger<TripServices>(),
-                new FakeCancellationTokenAccessor());
+                new FakeCancellationTokenAccessor(),
+                new ResourceAuthorizationServices(_context));
         }
 
         [After(Test)]
@@ -891,6 +892,95 @@ namespace Tests.Services
             // Assert
             await Assert.That(json).Contains("\"transportTypes\":[\"Car\",\"Plane\"]");
         }
+
+        [Test]
+        public async Task GetUserTripsAsync_WhenOwnerProfileIsPrivate_ShouldReturnOwnTrips()
+        {
+            // Arrange
+            var owner = await AddUserAsync(isPublic: false);
+            var trip = await AddTripAsync(owner, Utc(2025, 1, 1));
+
+            // Act
+            var result = await _sut.GetUserTripsAsync(new BasicListCommand(), owner.Id);
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
+            await Assert.That(result.Data!.Items.Single().Id).IsEqualTo(trip.Id);
+        }
+
+        [Test]
+        public async Task GetUserTripsAsync_WhenTargetProfileIsPublic_ShouldReturnOnlyTargetTrips()
+        {
+            // Arrange
+            var requester = await AddUserAsync(isPublic: false);
+            var target = await AddUserAsync(isPublic: true);
+            var targetTrip = await AddTripAsync(target, Utc(2025, 1, 1), "Target trip");
+            await AddTripAsync(requester, Utc(2024, 1, 1), "Requester trip");
+            await AddTripAsync(await AddUserAsync(isPublic: false), Utc(2023, 1, 1), "Third party trip");
+
+            // Act
+            var result = await _sut.GetUserTripsAsync(new BasicListCommand(), requester.Id, target.Id);
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
+            await Assert.That(result.Data!.TotalCount).IsEqualTo(1);
+            await Assert.That(result.Data.Items.Single().Id).IsEqualTo(targetTrip.Id);
+        }
+
+        [Test]
+        public async Task GetUserTripsAsync_WhenTargetProfileIsPrivate_ShouldReturnNotFound()
+        {
+            // Arrange
+            var requester = await AddUserAsync(isPublic: false);
+            var target = await AddUserAsync(isPublic: false);
+            await AddTripAsync(target, Utc(2025, 1, 1));
+
+            // Act
+            var result = await _sut.GetUserTripsAsync(new BasicListCommand(), requester.Id, target.Id);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+            await Assert.That(result.Message).IsEqualTo("User was not found.");
+        }
+
+        [Test]
+        public async Task GetUserTripsAsync_WhenTargetDoesNotExist_ShouldReturnNotFound()
+        {
+            // Arrange
+            var requester = await AddUserAsync(isPublic: true);
+            var missingId = Guid.NewGuid();
+
+            // Act
+            var result = await _sut.GetUserTripsAsync(new BasicListCommand(), requester.Id, missingId);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+            await Assert.That(result.Message).IsEqualTo("User was not found.");
+        }
+
+        [Test]
+        public async Task GetUserTripsAsync_WhenTargetAccountIsDeleted_ShouldReturnNotFound()
+        {
+            // Arrange
+            var requester = await AddUserAsync(isPublic: false);
+            var target = await AddUserAsync(isPublic: true);
+            await AddTripAsync(target, Utc(2025, 1, 1));
+
+            _context.Remove(target);
+            await _context.SaveChangesAsync();
+
+            // Act
+            var result = await _sut.GetUserTripsAsync(new BasicListCommand(), requester.Id, target.Id);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+        }
         #endregion
 
         #region Visited countries
@@ -1140,7 +1230,8 @@ namespace Tests.Services
             return new TripServices(
                 _context,
                 new LoggerFactory().CreateLogger<TripServices>(),
-                new FakeCancellationTokenAccessor());
+                new FakeCancellationTokenAccessor(),
+                new ResourceAuthorizationServices(_context));
         }
 
         private async Task SetDistinctCountryBoundariesAsync()
@@ -1463,7 +1554,7 @@ namespace Tests.Services
         }
 
         [Test]
-        public async Task TripManagementAsync_WhenUserDoesNotOwnTrip_ShouldReturnNotFoundResults()
+        public async Task TripManagementAsync_WhenUserDoesNotOwnTrip_ShouldRejectMutationsAndHideDetails()
         {
             // Arrange
             await SetDistinctCountryBoundariesAsync();
@@ -1517,9 +1608,9 @@ namespace Tests.Services
             // Assert
             await Assert.That(updateResult.IsSuccess).IsFalse();
             await Assert.That(updateResult.StatusCode)
-                .IsEqualTo(StatusCodes.Status404NotFound);
+                .IsEqualTo(StatusCodes.Status403Forbidden);
             await Assert.That(updateResult.ErrorCode)
-                .IsEqualTo(ErrorCodes.NotFound);
+                .IsEqualTo(ErrorCodes.AccessDenied);
 
             await Assert.That(detailsResult.IsSuccess).IsFalse();
             await Assert.That(detailsResult.StatusCode)
@@ -1529,9 +1620,9 @@ namespace Tests.Services
 
             await Assert.That(deleteResult.IsSuccess).IsFalse();
             await Assert.That(deleteResult.StatusCode)
-                .IsEqualTo(StatusCodes.Status404NotFound);
+                .IsEqualTo(StatusCodes.Status403Forbidden);
             await Assert.That(deleteResult.ErrorCode)
-                .IsEqualTo(ErrorCodes.NotFound);
+                .IsEqualTo(ErrorCodes.AccessDenied);
 
             var storedTrip = await _context.Trips
                 .AsNoTracking()
@@ -1539,6 +1630,23 @@ namespace Tests.Services
 
             await Assert.That(storedTrip.Title).IsEqualTo("Prywatna podróż");
             await Assert.That(storedTrip.IsDeleted).IsFalse();
+        }
+
+        [Test]
+        public async Task GetTripDetailsAsync_WhenOwnerProfileIsPublic_ShouldReturnDetails()
+        {
+            // Arrange
+            var owner = await AddUserAsync(isPublic: true);
+            var viewer = await AddUserAsync(isPublic: false);
+            var trip = await AddTripAsync(owner, Utc(2025, 6, 1), "Publiczna podróż");
+
+            // Act
+            var result = await _sut.GetTripDetailsAsync(viewer.Id, trip.Id);
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
+            await Assert.That(result.Data!.Id).IsEqualTo(trip.Id);
+            await Assert.That(result.Data.Title).IsEqualTo("Publiczna podróż");
         }
 
         [Test]

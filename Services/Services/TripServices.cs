@@ -1,6 +1,5 @@
 using Domain.Common;
 using Domain.Const;
-using Domain.Exceptions;
 using Domain.Models;
 using Infrastructure;
 using Microsoft.AspNetCore.Http;
@@ -23,6 +22,7 @@ namespace Services.Services
         private readonly AppDbContext _context;
         private readonly ILogger<TripServices> _logger;
         private readonly ICancellationTokenAccessor _ctAccessor;
+        private readonly IResourceAuthorizationServices _authorization;
 
         private CancellationToken _ct => _ctAccessor.Token;
         private CancellationToken CancellationToken => _ct;
@@ -32,26 +32,25 @@ namespace Services.Services
         public TripServices(
             AppDbContext context,
             ILogger<TripServices> logger,
-            ICancellationTokenAccessor ctAccessor)
+            ICancellationTokenAccessor ctAccessor,
+            IResourceAuthorizationServices authorization)
         {
             _context = context;
             _logger = logger;
             _ctAccessor = ctAccessor;
+            _authorization = authorization;
         }
 
         public async Task<Result<List<TripRouteResponse>>> GetTripRoutesAsync(Guid currentUserId, Guid? targetUserId = null, int? year = null)
         {
-            var resolvedUserId = await GetReadableUserIdAsync(currentUserId, targetUserId);
+            var authorization = await _authorization.EnsureCanReadProfileAsync(currentUserId, targetUserId, _ct);
 
-            if (resolvedUserId is null)
+            if (!authorization.IsSuccess)
             {
-                return Result<List<TripRouteResponse>>.Failure(
-                    message: "User was not found.",
-                    errorCode: ErrorCodes.NotFound,
-                    statusCode: StatusCodes.Status404NotFound);
+                return authorization.ToFailure<List<TripRouteResponse>>();
             }
 
-            var readableUserId = resolvedUserId.Value;
+            var readableUserId = authorization.Data;
 
             var trips = await _context.Trips
                 .AsNoTracking()
@@ -92,17 +91,14 @@ namespace Services.Services
 
         public async Task<Result<List<VisitedCountryResponse>>> GetVisitedCountriesAsync(Guid currentUserId, Guid? targetUserId = null, int? year = null)
         {
-            var resolvedUserId = await GetReadableUserIdAsync(currentUserId, targetUserId);
+            var authorization = await _authorization.EnsureCanReadProfileAsync(currentUserId, targetUserId, _ct);
 
-            if (resolvedUserId is null)
+            if (!authorization.IsSuccess)
             {
-                return Result<List<VisitedCountryResponse>>.Failure(
-                    message: "User was not found.",
-                    errorCode: ErrorCodes.NotFound,
-                    statusCode: StatusCodes.Status404NotFound);
+                return authorization.ToFailure<List<VisitedCountryResponse>>();
             }
 
-            var readableUserId = resolvedUserId.Value;
+            var readableUserId = authorization.Data;
 
             var visits = await _context.VisitedCountries
                 .AsNoTracking()
@@ -162,11 +158,21 @@ namespace Services.Services
 
         public async Task<Result<PagedResult<TripSummaryResponse>>> GetUserTripsAsync(
           BasicListCommand command,
-          Guid userId,
+          Guid currentUserId,
+          Guid? targetUserId = null,
           CancellationToken ct = default)
         {
             var token = _ctAccessor.ResolveCancellationToken(ct);
             token.ThrowIfCancellationRequested();
+
+            var authorization = await _authorization.EnsureCanReadProfileAsync(currentUserId, targetUserId, token);
+
+            if (!authorization.IsSuccess)
+            {
+                return authorization.ToFailure<PagedResult<TripSummaryResponse>>();
+            }
+
+            var userId = authorization.Data;
 
             return await _context.Trips
                 .AsNoTracking()
@@ -196,22 +202,15 @@ namespace Services.Services
                 .ToPagedResultAsync(command.PageNumber, command.PageSize, _logger, "Trips", token);
         }
 
-        private async Task<Guid?> GetReadableUserIdAsync(
-        Guid currentUserId,
-        Guid? targetUserId)
-        {
-            var resolvedUserId = targetUserId ?? currentUserId;
-            var isOwner = resolvedUserId == currentUserId;
-
-            var canRead = await _context.Users
-                .AnyAsync(
-                    user => user.Id == resolvedUserId && (isOwner || user.IsPublic),
-                    _ct);
-
-            return canRead ? resolvedUserId : null;
-        }
         public async Task<Result> UpdateSegmentRouteAsync(Guid userId, Guid segmentId, UpdateSegmentRouteCommand command)
         {
+            var authorization = await _authorization.EnsureCanModifyTripSegmentAsync(userId, segmentId, _ct);
+
+            if (!authorization.IsSuccess)
+            {
+                return authorization;
+            }
+
             var points = RemoveConsecutiveDuplicates(command.Coordinates);
 
             if (points.Count < TripConst.MinRoutePoints)
@@ -353,6 +352,13 @@ namespace Services.Services
             Guid tripId,
             UpsertTripCommand command)
         {
+            var authorization = await _authorization.EnsureCanModifyTripAsync(userId, tripId, CancellationToken);
+
+            if (!authorization.IsSuccess)
+            {
+                return authorization.ToFailure<TripDetailsResponse>();
+            }
+
             var (startDate, endDate) = NormalizeDates(command);
 
             await using var transaction =
@@ -440,13 +446,13 @@ namespace Services.Services
         }
 
         public async Task<Result<TripDetailsResponse>> GetTripDetailsAsync(
-            Guid userId,
+            Guid currentUserId,
             Guid tripId)
         {
             var trip = await _context.Trips
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
-                    item => item.Id == tripId && item.UserId == userId,
+                    item => item.Id == tripId,
                     CancellationToken);
 
             if (trip is null)
@@ -455,6 +461,13 @@ namespace Services.Services
                     message: "Trip was not found.",
                     errorCode: ErrorCodes.NotFound,
                     statusCode: StatusCodes.Status404NotFound);
+            }
+
+            var authorization = await _authorization.EnsureCanReadProfileAsync(currentUserId, trip.UserId, CancellationToken);
+
+            if (!authorization.IsSuccess)
+            {
+                return authorization.ToFailure<TripDetailsResponse>();
             }
 
             var segments = await _context.TripSegments
@@ -473,6 +486,13 @@ namespace Services.Services
 
         public async Task<Result> DeleteTripAsync(Guid userId, Guid tripId)
         {
+            var authorization = await _authorization.EnsureCanModifyTripAsync(userId, tripId, CancellationToken);
+
+            if (!authorization.IsSuccess)
+            {
+                return authorization;
+            }
+
             await using var transaction =
                 await _context.Database.BeginTransactionAsync(CancellationToken);
 
