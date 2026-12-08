@@ -8,32 +8,26 @@ namespace Services.Interfaces
     public interface IAdminServices
     {
         Task<Result<PagedResult<AdminResponse>>> GetAdminListAsync(
-            BasicListCommand command,
-            CancellationToken cancellationToken = default);
+            BasicListCommand command);
 
         Task<Result> CreateAdminAsync(
             CreateAdminCommand command,
-            Guid createdByAdminId,
-            CancellationToken cancellationToken = default);
+            Guid createdByAdminId);
 
         Task<Result> EditAdminAsync(
             Guid adminId,
             Guid currentAdminId,
-            EditAdminCommand command,
-            CancellationToken cancellationToken = default);
+            EditAdminCommand command);
 
         Task<Result> DeleteAdminAsync(
             Guid adminId,
-            Guid currentAdminId,
-            CancellationToken cancellationToken = default);
+            Guid currentAdminId);
 
         Task<Result> TriggerPasswordResetAsync(
             Guid adminId,
-            Guid currentAdminId,
-            CancellationToken cancellationToken = default);
+            Guid currentAdminId);
 
         Task<Result> SetNewPasswordAsync(
-            SetNewAdminPasswordCommand command,
-            CancellationToken cancellationToken = default);
+            SetNewAdminPasswordCommand command);
     }
 }

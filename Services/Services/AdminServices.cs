@@ -24,6 +24,8 @@ namespace Services.Services
     {
         private const string DeletedEmailDomain = "deleted.invalid";
 
+        private CancellationToken CancellationToken => _ctAccessor.Token;
+
         private readonly AppDbContext _context;
         private readonly UserManager<User> _userManager;
         private readonly RoleManager<IdentityRole<Guid>> _roleManager;
@@ -54,13 +56,12 @@ namespace Services.Services
         }
 
         public Task<Result<PagedResult<AdminResponse>>> GetAdminListAsync(
-            BasicListCommand command,
-            CancellationToken cancellationToken = default)
+            BasicListCommand command)
             => _context.Users
                 .AsNoTracking()
                 .ApplyAdminRoleFilter(_context)
-                .ApplyAdminSearch(command.SearchTerm)
-                .ApplyAdminSorting(command.SortBy, command.SortDescending)
+                .ApplySearch(command.SearchTerm)
+                .ApplySorting(command.SortBy, command.SortDescending)
                 .Select(user => new AdminResponse
                 {
                     Id = user.Id,
@@ -75,14 +76,13 @@ namespace Services.Services
                     command.PageSize,
                     _logger,
                     "Administrators",
-                    _ctAccessor.ResolveCancellationToken(cancellationToken));
+                    CancellationToken);
 
         public async Task<Result> CreateAdminAsync(
             CreateAdminCommand command,
-            Guid createdByAdminId,
-            CancellationToken cancellationToken = default)
+            Guid createdByAdminId)
         {
-            var token = _ctAccessor.ResolveCancellationToken(cancellationToken);
+            var token = CancellationToken;
 
             if (await _userManager.FindByEmailAsync(command.Email) is not null)
             {
@@ -138,10 +138,9 @@ namespace Services.Services
         public async Task<Result> EditAdminAsync(
             Guid adminId,
             Guid currentAdminId,
-            EditAdminCommand command,
-            CancellationToken cancellationToken = default)
+            EditAdminCommand command)
         {
-            var token = _ctAccessor.ResolveCancellationToken(cancellationToken);
+            var token = CancellationToken;
             var admin = await FindAdminAsync(adminId, token);
 
             if (admin is null)
@@ -222,10 +221,21 @@ namespace Services.Services
             }
 
             await SendProfileUpdatedEmailSafeAsync(
-                admin,
-                oldFirstName,
-                oldLastName,
-                oldEmail);
+                    admin.Email!,
+                    admin,
+                    oldFirstName,
+                    oldLastName,
+                    oldEmail);
+
+            if (emailChanged && !string.IsNullOrWhiteSpace(oldEmail))
+            {
+                await SendProfileUpdatedEmailSafeAsync(
+                    oldEmail,
+                    admin,
+                    oldFirstName,
+                    oldLastName,
+                    oldEmail);
+            }
 
             _logger.LogInformation(
                 "Admin {CurrentAdminId} updated administrator account {AdminId}",
@@ -239,10 +249,9 @@ namespace Services.Services
 
         public async Task<Result> DeleteAdminAsync(
             Guid adminId,
-            Guid currentAdminId,
-            CancellationToken cancellationToken = default)
+            Guid currentAdminId)
         {
-            var token = _ctAccessor.ResolveCancellationToken(cancellationToken);
+            var token = CancellationToken;
 
             if (adminId == currentAdminId)
             {
@@ -286,10 +295,9 @@ namespace Services.Services
 
         public async Task<Result> TriggerPasswordResetAsync(
             Guid adminId,
-            Guid currentAdminId,
-            CancellationToken cancellationToken = default)
+            Guid currentAdminId)
         {
-            var token = _ctAccessor.ResolveCancellationToken(cancellationToken);
+            var token = CancellationToken;
 
             if (adminId == currentAdminId)
             {
@@ -322,15 +330,14 @@ namespace Services.Services
         }
 
         public async Task<Result> SetNewPasswordAsync(
-            SetNewAdminPasswordCommand command,
-            CancellationToken cancellationToken = default)
+            SetNewAdminPasswordCommand command)
         {
-            var token = _ctAccessor.ResolveCancellationToken(cancellationToken);
+            var token = CancellationToken;
             var admin = await _userManager.FindByEmailAsync(command.Email);
 
             if (admin is null || !await _userManager.IsInRoleAsync(admin, RolesConst.Admin))
             {
-                return AdminNotFound();
+                return InvalidPasswordResetToken();
             }
 
 
@@ -347,13 +354,14 @@ namespace Services.Services
                 var invalidToken = resetResult.Errors
                     .Any(error => error.Code == "InvalidToken");
 
+                if (invalidToken)
+                {
+                    return InvalidPasswordResetToken();
+                }
+
                 return Result.Failure(
-                    message: invalidToken
-                        ? "The password reset token is invalid, expired or already used."
-                        : "The new password does not meet the password requirements.",
-                    errorCode: invalidToken
-                        ? ErrorCodes.PasswordResetTokenInvalid
-                        : ErrorCodes.ValidationError,
+                    message: "The new password does not meet the password requirements.",
+                    errorCode: ErrorCodes.ValidationError,
                     statusCode: StatusCodes.Status400BadRequest,
                     errors: resetResult.Errors
                         .Select(error => error.Description)
@@ -415,6 +423,7 @@ namespace Services.Services
         }
 
         private async Task SendProfileUpdatedEmailSafeAsync(
+            string recipientEmail,
             User admin,
             string oldFirstName,
             string oldLastName,
@@ -423,7 +432,7 @@ namespace Services.Services
             try
             {
                 await _emailService.SendAdminProfileUpdatedEmailAsync(
-                    admin.Email!,
+                    recipientEmail,
                     admin.FirstName,
                     oldFirstName,
                     oldLastName,
@@ -515,6 +524,12 @@ namespace Services.Services
                 message: "Administrator account was not found.",
                 errorCode: ErrorCodes.NotFound,
                 statusCode: StatusCodes.Status404NotFound);
+
+        private static Result InvalidPasswordResetToken()
+            => Result.Failure(
+                message: "The password reset token is invalid, expired or already used.",
+                errorCode: ErrorCodes.PasswordResetTokenInvalid,
+                statusCode: StatusCodes.Status400BadRequest);
 
         private static bool IsUniqueViolation(DbUpdateException exception)
             => exception.InnerException is PostgresException

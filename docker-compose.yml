@@ -23,7 +23,7 @@ services:
       - Redis__PORT=${REDIS_PORT}
       - JWT__SECRETKEY=${JWT__SECRETKEY}
       - FRONTEND__URL=${ASPNETCORE_FRONTEND_URL}
-      - AdminPanel__PasswordResetUrl=${ADMIN_PASSWORD_RESET_URL}
+      - AdminPanel__PasswordResetUrl=${ADMIN_PASSWORD_RESET_URL:-http://localhost:5173/reset-password}
       - TZ=UTC
       - SUPPORT_EMAIL=${MAIL_FROM}
       - Smtp__Host=${SMTP_HOST}

@@ -29,19 +29,9 @@ namespace Services
 
             services.AddOptions<AdminPanelOptions>()
                 .Bind(configuration.GetSection(AdminPanelOptions.SectionName))
-                .Validate(options =>
-                {
-                    if (!Uri.TryCreate(
-                        options.PasswordResetUrl,
-                        UriKind.Absolute,
-                        out var uri))
-                    {
-                        return false;
-                    }
-
-                    return uri.Scheme == Uri.UriSchemeHttp
-                        || uri.Scheme == Uri.UriSchemeHttps;
-                }, "AdminPanel:PasswordResetUrl must be an absolute HTTP or HTTPS URL.")
+                .Validate(
+                    AdminPanelOptionsValidation.IsValid,
+                    AdminPanelOptionsValidation.ErrorMessage)
                 .ValidateOnStart();
             services.AddScoped<ITripServices, TripServices>();
             services.AddScoped<IPlaceServices, PlaceServices>();

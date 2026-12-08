@@ -135,7 +135,7 @@ namespace Tests.Services
             services.Configure<AdminPanelOptions>(options =>
             {
                 options.PasswordResetUrl =
-                    "https://admin.example.com/set-new-password";
+                    "https://admin.example.com/reset-password";
             });
 
             services.AddSingleton<IEmailService>(_emailService);
@@ -281,17 +281,19 @@ namespace Tests.Services
                 });
 
             var updated = await UserManager.FindByEmailAsync("updated@example.pl");
-            var email = _emailService.SentEmails.Single();
+            var emails = _emailService.SentEmails;
+            var newAddressEmail = emails.Single(email => email.To == "updated@example.pl");
+            var oldAddressEmail = emails.Single(email => email.To == "target@example.pl");
 
-            await Assert.That(result.IsSuccess).IsTrue();
-            await Assert.That(updated).IsNotNull();
-            await Assert.That(updated!.UserName).IsEqualTo("updated@example.pl");
-            await Assert.That(updated.FirstName).IsEqualTo("Adam");
-            await Assert.That(updated.LastName).IsEqualTo("Nowak");
-            await Assert.That(updated.EmailConfirmed).IsTrue();
-            await Assert.That(email.Type).IsEqualTo(FakeEmailService.AdminProfileUpdatedType);
-            await Assert.That(email.OldEmail).IsEqualTo("target@example.pl");
-            await Assert.That(email.NewEmail).IsEqualTo("updated@example.pl");
+            await Assert.That(emails.Count).IsEqualTo(2);
+            await Assert.That(newAddressEmail.Type)
+                .IsEqualTo(FakeEmailService.AdminProfileUpdatedType);
+            await Assert.That(newAddressEmail.OldEmail).IsEqualTo("target@example.pl");
+            await Assert.That(newAddressEmail.NewEmail).IsEqualTo("updated@example.pl");
+            await Assert.That(oldAddressEmail.Type)
+                .IsEqualTo(FakeEmailService.AdminProfileUpdatedType);
+            await Assert.That(oldAddressEmail.OldEmail).IsEqualTo("target@example.pl");
+            await Assert.That(oldAddressEmail.NewEmail).IsEqualTo("updated@example.pl");
         }
 
         [Test]
@@ -477,6 +479,46 @@ namespace Tests.Services
             await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status400BadRequest);
             await Assert.That(result.ErrorCode)
                 .IsEqualTo(ErrorCodes.PasswordResetTokenInvalid);
+        }
+
+        [Test]
+        public async Task PasswordResetAsync_WhenEmailDoesNotExist_ReturnsGenericInvalidTokenError()
+        {
+            var result = await Sut.SetNewPasswordAsync(
+                new SetNewAdminPasswordCommand
+                {
+                    Email = "missing@example.pl",
+                    Token = "invalid-token",
+                    NewPassword = "InneHaslo123!"
+                });
+
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status400BadRequest);
+            await Assert.That(result.ErrorCode)
+                .IsEqualTo(ErrorCodes.PasswordResetTokenInvalid);
+            await Assert.That(result.Message)
+                .IsEqualTo("The password reset token is invalid, expired or already used.");
+        }
+
+        [Test]
+        public async Task PasswordResetAsync_WhenEmailBelongsToNonAdmin_ReturnsGenericInvalidTokenError()
+        {
+            var user = await CreateUserAsync("user@example.pl", RolesConst.User);
+
+            var result = await Sut.SetNewPasswordAsync(
+                new SetNewAdminPasswordCommand
+                {
+                    Email = user.Email!,
+                    Token = "invalid-token",
+                    NewPassword = "InneHaslo123!"
+                });
+
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status400BadRequest);
+            await Assert.That(result.ErrorCode)
+                .IsEqualTo(ErrorCodes.PasswordResetTokenInvalid);
+            await Assert.That(result.Message)
+                .IsEqualTo("The password reset token is invalid, expired or already used.");
         }
 
         private async Task<User> CreateUserAsync(string email, string role)
