@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Services.Accessors;
 using Services.Accessors.Interfaces;
 using Services.Interfaces;
@@ -20,6 +21,22 @@ namespace Services
                 .Bind(configuration.GetSection(JwtOptions.SectionName))
                 .Validate(JwtOptionsValidation.IsValid, JwtOptionsValidation.ErrorMessage)
                 .ValidateOnStart();
+
+            services.AddOptions<RoadRoutingOptions>()
+                .Bind(configuration.GetSection(RoadRoutingOptions.SectionName))
+                .Validate(RoadRoutingOptionsValidation.IsValid, RoadRoutingOptionsValidation.ErrorMessage)
+                .ValidateOnStart();
+
+            services.AddHttpClient<IRoadRoutingServices, RoadRoutingServices>((serviceProvider, client) =>
+            {
+                var options = serviceProvider.GetRequiredService<IOptions<RoadRoutingOptions>>().Value;
+
+                client.BaseAddress = new Uri($"{options.BaseUrl.TrimEnd('/')}/");
+                client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("MAP-API");
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/geo+json");
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+            });
 
             services.AddScoped<ITokenService, TokenService>();
             services.AddScoped<IAuthService, AuthService>();
