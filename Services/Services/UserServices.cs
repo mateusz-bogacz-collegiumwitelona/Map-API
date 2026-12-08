@@ -142,6 +142,27 @@ namespace Services.Services
             );
         }
 
+        public async Task<Result<PagedResult<UserSummaryResponse>>> SearchUsersAsync(
+            BasicListCommand command,
+            CancellationToken ct = default)
+        {
+            var token = _ctAccessor.ResolveCancellationToken(ct);
+
+            return await _context.Users
+                .AsNoTracking()
+                .Where(u => u.IsPublic)
+                .ApplyFilter(includeBanned: false, includeAdmins: false, _context)
+                .ApplyPublicSearch(command.SearchTerm)
+                .ApplyPublicSorting(command.SortBy, command.SortDescending)
+                .Select(u => new UserSummaryResponse
+                {
+                    UserId = u.Id,
+                    FirstName = u.FirstName,
+                    LastName = u.LastName
+                })
+                .ToPagedResultAsync(command.PageNumber, command.PageSize, _logger, "Users", token);
+        }
+
         private async Task<User> GetUserAsync(Guid userId, CancellationToken token)
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, token);
