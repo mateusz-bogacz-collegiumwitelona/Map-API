@@ -97,7 +97,10 @@ namespace Tests.Services
 
             _ctMock = new FakeCancellationTokenAccessor();
 
-            _userServicesMock = new UserServices(_contextMock, _loggerMock, _ctMock);
+            _userServicesMock = new UserServices(
+                _contextMock,
+                _loggerMock,
+                _ctMock);
         }
 
         [After(Test)]
@@ -141,7 +144,7 @@ namespace Tests.Services
         }
 
         [Test]
-        public async Task GetUserProfileAsync_WhenTargetUserIsPrivateAndNotOwner_ShouldThrowNotFoundException()
+        public async Task GetUserProfileAsync_WhenTargetUserIsPrivateAndNotOwner_ShouldReturnNotFound()
         {
             // Arrange
             var ownerId = Guid.NewGuid();
@@ -158,10 +161,14 @@ namespace Tests.Services
             await _contextMock.Users.AddAsync(privateUser);
             await _contextMock.SaveChangesAsync();
 
-            // Act & Assert
-            await Assert.That(async () => await _userServicesMock.GetUserProfileAsync(requesterId, ownerId))
-                .Throws<NotFoundException>()
-                .WithMessage($"User with ID '{ownerId}' was not found.");
+            // Act
+            var result = await _userServicesMock.GetUserProfileAsync(requesterId, ownerId);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+            await Assert.That(result.Message).IsEqualTo("User was not found.");
         }
 
         [Test]
@@ -191,15 +198,20 @@ namespace Tests.Services
         }
 
         [Test]
-        public async Task GetUserProfileAsync_WhenUserDoesNotExist_ShouldThrowNotFoundException()
+        public async Task GetUserProfileAsync_WhenUserDoesNotExist_ShouldReturnNotFound()
         {
             // Arrange
             var currentUserId = Guid.NewGuid();
             var nonExistentId = Guid.NewGuid();
 
-            // Act & Assert
-            await Assert.That(async () => await _userServicesMock.GetUserProfileAsync(currentUserId, nonExistentId))
-                .Throws<NotFoundException>();
+            // Act
+            var result = await _userServicesMock.GetUserProfileAsync(currentUserId, nonExistentId);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+            await Assert.That(result.Message).IsEqualTo("User was not found.");
         }
         #endregion
 
@@ -531,7 +543,7 @@ namespace Tests.Services
             await _contextMock.Users.AddRangeAsync(user1, user2);
             await _contextMock.SaveChangesAsync();
 
-            // Act 
+            // Act
             var resultByName = await _userServicesMock.GetUserListAsync(new UserListCommand
             {
                 SearchTerm = "lukasz zolc",
@@ -576,7 +588,7 @@ namespace Tests.Services
             // Act
             var result = await _userServicesMock.GetUserListAsync(command);
 
-            // Assert 
+            // Assert
             await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
             await Assert.That(result.Data!.TotalCount).IsEqualTo(3);
             await Assert.That(result.Data.TotalPages).IsEqualTo(2);

@@ -40,7 +40,6 @@ namespace Services.Services
             )
         {
             var token = _ctAccessor.ResolveCancellationToken(ct);
-
             var resolvedUserId = targetUserId ?? currentUserId;
             var isOwner = resolvedUserId == currentUserId;
 
@@ -59,7 +58,10 @@ namespace Services.Services
 
             if (user == null || (!isOwner && !user.IsPublic))
             {
-                throw new NotFoundException($"User with ID '{resolvedUserId}' was not found.");
+                return Result<UserResponse>.Failure(
+                    message: "User was not found.",
+                    errorCode: ErrorCodes.NotFound,
+                    statusCode: StatusCodes.Status404NotFound);
             }
 
             var response = new UserResponse
@@ -71,7 +73,7 @@ namespace Services.Services
                 IsPublic = user.IsPublic
             };
 
-            _logger.LogInformation("User profile retrieved for user ID: {UserId}, IsOwner: {IsOwner}", resolvedUserId, isOwner);
+            _logger.LogInformation("User profile retrieved for user ID: {UserId}", resolvedUserId);
             return Result<UserResponse>.Success(
                 message: "User data retrieved successfully.",
                 data: response,
