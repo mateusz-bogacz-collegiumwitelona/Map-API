@@ -104,6 +104,7 @@ namespace Tests.Services
             services.AddLogging();
             services.AddScoped<ICancellationTokenAccessor, FakeCancellationTokenAccessor>();
             services.AddScoped<AppDbContext>(_ => new AppDbContext(dbOptions));
+            services.AddScoped<IResourceAuthorizationServices, ResourceAuthorizationServices>();
 
             services.AddIdentity<User, IdentityRole<Guid>>(options =>
             {
@@ -632,8 +633,10 @@ namespace Tests.Services
             await RunInNewScopeAsync(sut => sut.DeleteAccountAsync(user.Id));
 
             // Assert
-            await Assert.That(async () => await UserServices.GetUserProfileAsync(viewer.Id, user.Id))
-                .Throws<Domain.Exceptions.NotFoundException>();
+            var profileResult = await UserServices.GetUserProfileAsync(viewer.Id, user.Id);
+            await Assert.That(profileResult.IsSuccess).IsFalse();
+            await Assert.That(profileResult.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(profileResult.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
         }
 
         [Test]
