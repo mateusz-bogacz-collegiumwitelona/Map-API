@@ -113,7 +113,8 @@ namespace Tests.Services
                 _context,
                 new LoggerFactory().CreateLogger<TripServices>(),
                 new FakeCancellationTokenAccessor(),
-                new FakeRoadRoutingServices());
+                new FakeRoadRoutingServices(),
+                new ResourceAuthorizationServices(_context));
         }
 
         [After(Test)]
@@ -373,7 +374,7 @@ namespace Tests.Services
 
         #region Ownership
         [Test]
-        public async Task UpdateSegmentRouteAsync_WhenSegmentBelongsToAnotherUser_ShouldReturnNotFoundAndKeepRoute()
+        public async Task UpdateSegmentRouteAsync_WhenSegmentBelongsToAnotherUser_ShouldReturnForbiddenAndKeepRoute()
         {
             // Arrange
             var owner = await AddUserAsync();
@@ -386,9 +387,9 @@ namespace Tests.Services
 
             // Assert
             await Assert.That(result.IsSuccess).IsFalse();
-            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
-            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
-            await Assert.That(result.Message).IsEqualTo($"Trip segment with ID '{segment.Id}' was not found.");
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status403Forbidden);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.AccessDenied);
+            await Assert.That(result.Message).IsEqualTo($"Trip segment with ID '{segment.Id}' belongs to another user.");
 
             var stored = await ReloadSegmentAsync(segment.Id);
             await Assert.That(stored.Geometry.NumPoints).IsEqualTo(2);
