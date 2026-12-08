@@ -1309,6 +1309,25 @@ namespace Tests.Services
                         waypoints)
                 });
 
+        private UpsertTripCommand CreateThreeCarSegmentsCommand()
+            => CreateUpsertTripCommand(
+                "Trzy odcinki",
+                null,
+                Utc(2025, 6, 1),
+                null,
+                new[]
+                {
+                    CreateTripSegment(
+                        CreateTripPoint("Kraków", 50.0647, 19.945),
+                        CreateTripPoint("Warszawa", 52.2297, 21.0122)),
+                    CreateTripSegment(
+                        CreateTripPoint("Warszawa", 52.2297, 21.0122),
+                        CreateTripPoint("Rzym", 41.9028, 12.4964)),
+                    CreateTripSegment(
+                        CreateTripPoint("Rzym", 41.9028, 12.4964),
+                        CreateTripPoint("Kraków", 50.0647, 19.945))
+                });
+
         private static UpsertTripCommand CreateUpsertTripCommand(
         string title,
         string? description,
@@ -1618,6 +1637,8 @@ namespace Tests.Services
                 .IsEqualTo(StatusCodes.Status403Forbidden);
             await Assert.That(deleteResult.ErrorCode)
                 .IsEqualTo(ErrorCodes.AccessDenied);
+
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(1);
 
             var storedTrip = await _context.Trips
                 .AsNoTracking()
@@ -1967,6 +1988,64 @@ namespace Tests.Services
             await Assert.That(segment.IsFallbackRoute).IsTrue();
             await Assert.That(segment.Geometry.Coordinates.Length).IsEqualTo(3);
             await Assert.That(segment.Waypoints!.Coordinates.Length).IsEqualTo(1);
+        }
+
+        [Test]
+        public async Task CreateTripAsync_WhenRoadRoutingIsUnavailable_ShouldNotCallItForRemainingCarSegments()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            _roadRouting.Route = _ => RoadRoute(
+                293.41m,
+                (19.945, 50.0647),
+                (21.0122, 52.2297)) with
+            {
+                IsFallbackRoute = true,
+                IsProviderUnavailable = true
+            };
+
+            // Act
+            var result = await service.CreateTripAsync(user.Id, CreateThreeCarSegmentsCommand());
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(1);
+            await Assert.That(_roadRouting.FallbackCommands.Count).IsEqualTo(2);
+
+            var segments = await _context.TripSegments
+                .AsNoTracking()
+                .Where(item => item.TripId == result.Data!.Id)
+                .ToListAsync();
+
+            await Assert.That(segments.Count).IsEqualTo(3);
+            await Assert.That(segments.All(segment => segment.IsFallbackRoute)).IsTrue();
+        }
+
+        [Test]
+        public async Task CreateTripAsync_WhenOneCarSegmentHasNoRoadRoute_ShouldKeepRoutingTheOtherSegments()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+            var calls = 0;
+
+            _roadRouting.Route = _ => calls++ == 0
+                ? RoadRoute(293.41m, (19.945, 50.0647), (21.0122, 52.2297)) with { IsFallbackRoute = true }
+                : RoadRoute(1000m, (21.0122, 52.2297), (12.4964, 41.9028));
+
+            // Act
+            var result = await service.CreateTripAsync(user.Id, CreateThreeCarSegmentsCommand());
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(3);
+            await Assert.That(_roadRouting.FallbackCommands).IsEmpty();
         }
 
         [Test]

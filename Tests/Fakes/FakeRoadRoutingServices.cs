@@ -11,6 +11,8 @@ namespace Tests.Fakes
     {
         public List<RoadRouteCommand> Commands { get; } = [];
 
+        public List<RoadRouteCommand> FallbackCommands { get; } = [];
+
         public Func<RoadRouteCommand, RoadRouteResponse>? Route { get; set; }
 
         public Task<RoadRouteResponse> GetRoadRouteAsync(RoadRouteCommand command)
@@ -18,6 +20,13 @@ namespace Tests.Fakes
             Commands.Add(command);
 
             return Task.FromResult(Route?.Invoke(command) ?? CreateStraightLine(command));
+        }
+
+        public RoadRouteResponse GetFallbackRoute(RoadRouteCommand command)
+        {
+            FallbackCommands.Add(command);
+
+            return CreateStraightLine(command);
         }
 
         private static RoadRouteResponse CreateStraightLine(RoadRouteCommand command)

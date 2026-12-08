@@ -33,6 +33,13 @@ namespace Api.Validators.Validators.Trip
                 .NotEmpty()
                 .WithErrorCode(ErrorCodes.TripSegmentsInvalid);
 
+            When(x => x.Segments != null, () =>
+            {
+                RuleFor(x => x.Segments!.Count)
+                    .LessThanOrEqualTo(TripConst.MaxSegments)
+                    .WithErrorCode(ErrorCodes.TripSegmentsInvalid);
+            });
+
 
             RuleFor(x => x.Segments)
                 .Must(HaveContinuousSegments)

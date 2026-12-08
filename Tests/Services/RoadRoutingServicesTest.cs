@@ -128,6 +128,7 @@ namespace Tests.Services
 
             // Assert
             await Assert.That(result.IsFallbackRoute).IsFalse();
+            await Assert.That(result.IsProviderUnavailable).IsFalse();
             await Assert.That(result.DistanceKm).IsEqualTo(293.41m);
             await Assert.That(result.Geometry.SRID).IsEqualTo(GeoConst.SRID);
             await Assert.That(LatLng(result.Geometry).SequenceEqual(new[]
@@ -253,6 +254,7 @@ namespace Tests.Services
 
             // Assert
             await Assert.That(result.IsFallbackRoute).IsTrue();
+            await Assert.That(result.IsProviderUnavailable).IsTrue();
             await Assert.That(handler.SentRequests.Count).IsEqualTo(0);
         }
 
@@ -276,14 +278,14 @@ namespace Tests.Services
         }
 
         [Test]
-        [Arguments(HttpStatusCode.BadRequest)]
-        [Arguments(HttpStatusCode.Unauthorized)]
-        [Arguments(HttpStatusCode.Forbidden)]
-        [Arguments(HttpStatusCode.NotFound)]
-        [Arguments(HttpStatusCode.TooManyRequests)]
-        [Arguments(HttpStatusCode.InternalServerError)]
-        [Arguments(HttpStatusCode.ServiceUnavailable)]
-        public async Task GetRoadRouteAsync_WhenProviderReturnsErrorStatus_ShouldReturnStraightLine(HttpStatusCode statusCode)
+        [Arguments(HttpStatusCode.BadRequest, false)]
+        [Arguments(HttpStatusCode.Unauthorized, true)]
+        [Arguments(HttpStatusCode.Forbidden, true)]
+        [Arguments(HttpStatusCode.NotFound, false)]
+        [Arguments(HttpStatusCode.TooManyRequests, true)]
+        [Arguments(HttpStatusCode.InternalServerError, true)]
+        [Arguments(HttpStatusCode.ServiceUnavailable, true)]
+        public async Task GetRoadRouteAsync_WhenProviderReturnsErrorStatus_ShouldReturnStraightLine(HttpStatusCode statusCode, bool isProviderUnavailable)
         {
             // Arrange
             var body = """{ "error": { "code": 2010, "message": "Could not find routable point." } }""";
@@ -294,6 +296,7 @@ namespace Tests.Services
 
             // Assert
             await Assert.That(result.IsFallbackRoute).IsTrue();
+            await Assert.That(result.IsProviderUnavailable).IsEqualTo(isProviderUnavailable);
             await Assert.That(result.DistanceKm).IsEqualTo(StraightLineKm(Krakow, Warsaw));
         }
 
@@ -313,6 +316,7 @@ namespace Tests.Services
 
             // Assert
             await Assert.That(result.IsFallbackRoute).IsTrue();
+            await Assert.That(result.IsProviderUnavailable).IsTrue();
         }
 
         [Test]
@@ -344,6 +348,7 @@ namespace Tests.Services
 
             // Assert
             await Assert.That(result.IsFallbackRoute).IsTrue();
+            await Assert.That(result.IsProviderUnavailable).IsTrue();
         }
 
         [Test]
@@ -359,6 +364,7 @@ namespace Tests.Services
 
             // Assert
             await Assert.That(result.IsFallbackRoute).IsTrue();
+            await Assert.That(result.IsProviderUnavailable).IsTrue();
         }
 
         [Test]
@@ -376,7 +382,29 @@ namespace Tests.Services
 
             // Assert
             await Assert.That(result.IsFallbackRoute).IsTrue();
+            await Assert.That(result.IsProviderUnavailable).IsFalse();
             await Assert.That(result.DistanceKm).IsEqualTo(StraightLineKm(Krakow, Warsaw));
+        }
+
+        [Test]
+        public async Task GetFallbackRoute_ShouldGoThroughAllPointsWithoutCallingProvider()
+        {
+            // Arrange
+            var handler = Respond(HttpStatusCode.OK, KrakowWarsawRoute);
+            var sut = CreateSut(handler);
+
+            // Act
+            var result = sut.GetFallbackRoute(KrakowToWarsaw(Kielce, Radom));
+
+            // Assert
+            await Assert.That(handler.SentRequests.Count).IsEqualTo(0);
+            await Assert.That(result.IsFallbackRoute).IsTrue();
+            await Assert.That(result.IsProviderUnavailable).IsFalse();
+            await Assert.That(LatLng(result.Geometry).SequenceEqual(new[]
+            {
+                (50.0647, 19.945), (50.8661, 20.6286), (51.4027, 21.1471), (52.2297, 21.0122)
+            })).IsTrue();
+            await Assert.That(result.DistanceKm).IsEqualTo(StraightLineKm(Krakow, Kielce, Radom, Warsaw));
         }
         #endregion
     }

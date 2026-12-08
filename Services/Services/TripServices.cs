@@ -15,6 +15,7 @@ using Services.Command.Trip;
 using Services.Helpers;
 using Services.Interfaces;
 using Services.QueryExtension;
+using Services.Response.RoadRouting;
 using Services.Response.Trip;
 
 namespace Services.Services
@@ -572,6 +573,7 @@ namespace Services.Services
 
             var segments = new List<TripSegment>(commands.Count);
             var matchedSegmentIds = new HashSet<Guid>();
+            var isRoadRoutingAvailable = true;
 
             for (var index = 0; index < commands.Count; index++)
             {
@@ -627,7 +629,21 @@ namespace Services.Services
 
                 if (segment.TransportType == TransportTypeEnum.Car)
                 {
-                    await ApplyRoadRouteAsync(segment, origin, destination, waypoints);
+                    var route = await ApplyRoadRouteAsync(
+                        segment,
+                        origin,
+                        destination,
+                        waypoints,
+                        isRoadRoutingAvailable);
+
+                    if (route.IsProviderUnavailable && isRoadRoutingAvailable)
+                    {
+                        isRoadRoutingAvailable = false;
+
+                        _logger.LogWarning(
+                            "Road routing is unavailable, so the remaining car stages in this request of user {UserId} are saved as straight lines",
+                            trip.UserId);
+                    }
                 }
 
                 segments.Add(segment);
@@ -639,13 +655,14 @@ namespace Services.Services
                 data: segments);
         }
 
-        private async Task ApplyRoadRouteAsync(
+        private async Task<RoadRouteResponse> ApplyRoadRouteAsync(
             TripSegment segment,
             Place origin,
             Place destination,
-            IReadOnlyList<RoutePointCommand> waypoints)
+            IReadOnlyList<RoutePointCommand> waypoints,
+            bool isRoadRoutingAvailable)
         {
-            var route = await _roadRouting.GetRoadRouteAsync(new RoadRouteCommand
+            var command = new RoadRouteCommand
             {
                 Origin = ToGeoCoordinate(origin.Location),
                 Destination = ToGeoCoordinate(destination.Location),
@@ -656,9 +673,15 @@ namespace Services.Services
                         Longitude = waypoint.Longitude
                     })
                     .ToList()
-            });
+            };
+
+            var route = isRoadRoutingAvailable
+                ? await _roadRouting.GetRoadRouteAsync(command)
+                : _roadRouting.GetFallbackRoute(command);
 
             segment.UpdateRoute(route.Geometry, route.DistanceKm, route.IsFallbackRoute);
+
+            return route;
         }
 
         private static bool HasSameWaypoints(

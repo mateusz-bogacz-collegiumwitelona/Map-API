@@ -83,7 +83,7 @@ namespace Api.Controllers
         }
 
         [EndpointSummary("Create a trip")]
-        [EndpointDescription("Creates a trip for the authenticated user with its header and ordered route segments. Segment order follows the order in the request. Car stages can have up to 10 ordered waypoints and follow roads through them; other transport types are stored as straight lines. When the road route cannot be calculated, a car stage is stored as a straight line through its points and marked as a fallback route. Returns 201 when created, 400 when the date range, route points, waypoints or segment list is invalid and 429 when more than 10 trips are created or updated within a minute.")]
+        [EndpointDescription("Creates a trip for the authenticated user with its header and ordered route segments. Segment order follows the order in the request. A trip can have up to 30 segments. Car stages can have up to 10 ordered waypoints and follow roads through them; other transport types are stored as straight lines. When the road route cannot be calculated, a car stage is stored as a straight line through its points and marked as a fallback route; once the routing provider is unavailable, the remaining car stages of the request are stored that way without calling it again. Returns 201 when created, 400 when the date range, route points, waypoints or segment list is invalid and 429 when more than 10 trips are created or updated within a minute.")]
         [ProducesResponseType(typeof(Result<TripDetailsResponse>), StatusCodes.Status201Created)]
         [HttpPost("create")]
         [Authorize(Policy = AuthorizationConfiguration.UserPolicy)]
@@ -101,7 +101,7 @@ namespace Api.Controllers
         }
 
         [EndpointSummary("Update a trip")]
-        [EndpointDescription("Replaces the header and ordered segments of a trip owned by the authenticated user. The update and visited-country synchronization are performed atomically. Unchanged stages keep their saved route; a car stage is routed again only when it is new or its waypoints changed. Car stages can have up to 10 ordered waypoints. Returns 400 when the request is invalid, 404 when the trip does not exist, 403 when it belongs to another user and 429 when more than 10 trips are created or updated within a minute.")]
+        [EndpointDescription("Replaces the header and ordered segments of a trip owned by the authenticated user. The update is performed atomically. A trip can have up to 30 segments. Unchanged stages keep their saved route; a car stage is routed again only when it is new or its waypoints changed. Car stages can have up to 10 ordered waypoints. Returns 400 when the request is invalid, 404 when the trip does not exist, 403 when it belongs to another user and 429 when more than 10 trips are created or updated within a minute.")]
         [ProducesResponseType(typeof(Result<TripDetailsResponse>), StatusCodes.Status200OK)]
         [HttpPut("update/{tripId:guid}")]
         [Authorize(Policy = AuthorizationConfiguration.UserPolicy)]

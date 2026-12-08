@@ -92,6 +92,39 @@ namespace Tests.Validators.Trip
         }
 
         [Test]
+        public async Task Validate_WhenTripHasMaximumNumberOfSegments_ShouldNotHaveAnyValidationErrors()
+        {
+            // Arrange
+            var request = CreateValidRequest() with
+            {
+                Segments = CreateContinuousSegments(TripConst.MaxSegments)
+            };
+
+            // Act
+            var result = await _validator.TestValidateAsync(request);
+
+            // Assert
+            result.ShouldNotHaveAnyValidationErrors();
+        }
+
+        [Test]
+        public async Task Validate_WhenTripHasTooManySegments_ShouldHaveTripSegmentsErrorCode()
+        {
+            // Arrange
+            var request = CreateValidRequest() with
+            {
+                Segments = CreateContinuousSegments(TripConst.MaxSegments + 1)
+            };
+
+            // Act
+            var result = await _validator.TestValidateAsync(request);
+
+            // Assert
+            result.ShouldHaveValidationErrorFor(item => item.Segments.Count)
+                .WithErrorCode(ErrorCodes.TripSegmentsInvalid);
+        }
+
+        [Test]
         public async Task Validate_WhenSegmentsAreDiscontinuous_ShouldHaveTripSegmentsErrorCode()
         {
             // Arrange
@@ -289,6 +322,19 @@ namespace Tests.Validators.Trip
                     }
                 }
             };
+
+        private static List<TripSegmentRequest> CreateContinuousSegments(int count)
+            => Enumerable.Range(1, count)
+                .Select(index => new TripSegmentRequest
+                {
+                    Origin = new TripPointRequest { PlaceId = PlaceId(index) },
+                    Destination = new TripPointRequest { PlaceId = PlaceId(index + 1) },
+                    TransportType = "Train"
+                })
+                .ToList();
+
+        private static Guid PlaceId(int index)
+            => Guid.Parse($"00000000-0000-0000-0000-{index:D12}");
 
         private static List<RoutePointRequest> CreateWaypoints(int count)
             => Enumerable.Range(0, count)
