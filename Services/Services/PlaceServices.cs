@@ -1,14 +1,13 @@
 ﻿using Domain.Common;
-using Domain.Models;
 using Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Services.Accessors.Interfaces;
-using Services.Interfaces;
-using Services.Response.Place;
-using Services.QueryExtension;
 using Services.Command.Place;
+using Services.Interfaces;
+using Services.QueryExtension;
+using Services.Response.Place;
 
 namespace Services.Services
 {
