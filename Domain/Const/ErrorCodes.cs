@@ -58,6 +58,7 @@
         public const string CodeInvalid = "VER_001";
         public const string CodeExpired = "VER_002";
         public const string AttemptsExceeded = "VER_003";
+        public const string PasswordResetTokenInvalid = "VER_004";
         #endregion
 
         #region Place

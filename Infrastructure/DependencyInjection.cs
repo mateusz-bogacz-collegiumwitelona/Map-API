@@ -46,6 +46,12 @@ namespace Infrastructure
             .AddEntityFrameworkStores<AppDbContext>()
             .AddDefaultTokenProviders();
 
+            services.Configure<DataProtectionTokenProviderOptions>(options =>
+            {
+                options.TokenLifespan = TimeSpan.FromMinutes(
+                    Domain.Const.AdminPasswordResetConst.TokenLifetimeMinutes);
+            });
+
             // httpclient
             services.AddHttpClient<CountrySeeder>();
 
