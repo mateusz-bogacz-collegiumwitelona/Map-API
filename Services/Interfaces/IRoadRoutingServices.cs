@@ -6,5 +6,6 @@ namespace Services.Interfaces
     public interface IRoadRoutingServices
     {
         Task<RoadRouteResponse> GetRoadRouteAsync(RoadRouteCommand command);
+        RoadRouteResponse GetFallbackRoute(RoadRouteCommand command);
     }
 }

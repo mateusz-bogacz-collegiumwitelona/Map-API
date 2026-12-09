@@ -10,6 +10,7 @@ namespace Api.Configuration
         public const string AuthPolicy = "Auth";
         public const string EmailResendPolicy = "EmailResend";
         public const string ReportPolicy = "Report";
+        public const string TripWritePolicy = "TripWrite";
 
         public static IServiceCollection AddRateLimitingConfiguration(this IServiceCollection services)
         {
@@ -50,6 +51,19 @@ namespace Api.Configuration
                         {
                             PermitLimit = 3,
                             Window = TimeSpan.FromMinutes(10),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        }));
+
+                options.AddPolicy(TripWritePolicy, httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                            ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0,
                             AutoReplenishment = true
                         }));

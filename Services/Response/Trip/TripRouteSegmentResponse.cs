@@ -12,5 +12,6 @@ namespace Services.Response.Trip
         public required string OriginName { get; init; }
         public required string DestinationName { get; init; }
         public required List<GeoCoordinate> Coordinates { get; init; }
+        public required List<GeoCoordinate> Waypoints { get; init; }
     }
 }

@@ -11,19 +11,19 @@ namespace Api.Validators.Rule
                 .InclusiveBetween(TripConst.MinRoutePoints, TripConst.MaxRoutePoints)
                 .WithErrorCode(ErrorCodes.RouteInvalid);
 
-        public static IRuleBuilderOptions<T, RoutePointRequest> ApplyRoutePointRules<T>(this IRuleBuilder<T, RoutePointRequest> ruleBuilder)
+        public static IRuleBuilderOptions<T, RoutePointRequest> ApplyRoutePointRules<T>(this IRuleBuilder<T, RoutePointRequest> ruleBuilder, string errorCode = ErrorCodes.RouteInvalid)
             => ruleBuilder
                 .NotNull()
-                .WithErrorCode(ErrorCodes.RouteInvalid)
+                .WithErrorCode(errorCode)
                 .ChildRules(point =>
                 {
                     point.RuleFor(p => p.Latitude)
                         .InclusiveBetween(GeoConst.MinLatitude, GeoConst.MaxLatitude)
-                        .WithErrorCode(ErrorCodes.RouteInvalid);
+                        .WithErrorCode(errorCode);
 
                     point.RuleFor(p => p.Longitude)
                         .InclusiveBetween(GeoConst.MinLongitude, GeoConst.MaxLongitude)
-                        .WithErrorCode(ErrorCodes.RouteInvalid);
+                        .WithErrorCode(errorCode);
                 });
 
         public static IRuleBuilderOptions<T, decimal> ApplyRouteDistanceRules<T>(this IRuleBuilder<T, decimal> ruleBuilder)
