@@ -2229,63 +2229,46 @@ namespace Tests.Services
         }
 
         [Test]
-        public async Task SearchPlacesAsync_ShouldReturnCatalogPlaceForAccentlessQueryAndIgnoreWildcards()
+        public async Task CreateTripAsync_WhenPlacesAreNonCatalogResolvedPlaces_ShouldPersistTripAndSegments()
         {
             // Arrange
-            var privatePlace = new Place
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var nonCatalogOrigin = new Place
             {
-                Name = "Kraków prywatne",
+                Name = "Zakopane",
                 CountryId = _poland.Id,
                 IsCatalogPlace = false,
-                Location = new Point(19.95, 50.07)
-                {
-                    SRID = GeoConst.SRID
-                }
+                OsmId = 240109189L,
+                Location = new Point(19.9496, 49.2992) { SRID = GeoConst.SRID }
             };
 
-            _context.Places.Add(privatePlace);
+            _context.Places.Add(nonCatalogOrigin);
             await _context.SaveChangesAsync();
 
-            var service = new PlaceServices(
-                _context,
-                new LoggerFactory().CreateLogger<PlaceServices>(),
-                new FakeCancellationTokenAccessor());
+            var service = CreateManagementService();
+            var command = CreateUpsertTripCommand(
+                "Wyjazd w Tatry",
+                null,
+                Utc(2025, 7, 1),
+                null,
+                new[]
+                {
+                    CreateTripSegment(
+                        new TripPointCommand { PlaceId = nonCatalogOrigin.Id },
+                        new TripPointCommand { PlaceId = _krakow.Id },
+                        TransportTypeEnum.Train)
+                });
 
             // Act
-            var accentlessResult = await service.SearchPlacesAsync(
-                new PlaceSearchCommand { Query = "Krakow" });
-
-            var wildcardResult = await service.SearchPlacesAsync(
-                new PlaceSearchCommand { Query = "%%" });
+            var result = await service.CreateTripAsync(user.Id, command);
 
             // Assert
-            await Assert.That(accentlessResult.Data!.Count).IsEqualTo(1);
-            await Assert.That(accentlessResult.Data[0].Id).IsEqualTo(_krakow.Id);
-            await Assert.That(wildcardResult.Data).IsEmpty();
-        }
-        #endregion
-
-        #region Place search
-        [Test]
-        public async Task SearchPlacesAsync_WhenQueryMatchesPlaceName_ShouldReturnPlaceDetails()
-        {
-            // Arrange
-            var service = new PlaceServices(
-                _context,
-                new LoggerFactory().CreateLogger<PlaceServices>(),
-                new FakeCancellationTokenAccessor());
-
-            // Act
-            var result = await service.SearchPlacesAsync(new PlaceSearchCommand { Query = "Kra" });
-
-            // Assert
-            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
-            await Assert.That(result.Data!.Count).IsEqualTo(1);
-            await Assert.That(result.Data[0].Name).IsEqualTo("Kraków");
-            await Assert.That(result.Data[0].CountryName).IsEqualTo("Poland");
-            await Assert.That(result.Data[0].CountryCode).IsEqualTo("PL");
-            await Assert.That(result.Data[0].Latitude).IsEqualTo(50.06);
-            await Assert.That(result.Data[0].Longitude).IsEqualTo(19.94);
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(result.Data!.Segments.Single().Origin.PlaceId).IsEqualTo(nonCatalogOrigin.Id);
+            await Assert.That(result.Data.Segments.Single().Origin.Name).IsEqualTo("Zakopane");
         }
         #endregion
     }

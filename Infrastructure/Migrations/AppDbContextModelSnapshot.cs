@@ -136,6 +136,9 @@ namespace Infrastructure.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<long?>("OsmId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -146,6 +149,10 @@ namespace Infrastructure.Migrations
                     b.HasIndex("Location");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Location"), "gist");
+
+                    b.HasIndex("OsmId")
+                        .IsUnique()
+                        .HasFilter("\"OsmId\" IS NOT NULL");
 
                     b.ToTable("Places");
                 });

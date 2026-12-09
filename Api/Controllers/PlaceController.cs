@@ -29,5 +29,19 @@ namespace Api.Controllers
             var result = await places.SearchPlacesAsync(mapper.MapSearch(request));
             return HandleResult(result);
         }
+
+        [EndpointSummary("Resolve external place")]
+        [EndpointDescription("Resolves a place selected from external geocoding (OSM/Photon). Returns an existing place if its OsmId is already stored, or creates a new non-catalog place and returns its ID and metadata.")]
+        [ProducesResponseType(typeof(Result<PlaceSearchResponse>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(Result<PlaceSearchResponse>), StatusCodes.Status201Created)]
+        [HttpPost("resolve")]
+        public async Task<IActionResult> ResolvePlaceAsync(
+            [FromBody] ResolvePlaceRequest request,
+            [FromServices] IPlaceServices places,
+            [FromServices] PlaceMapper mapper)
+        {
+            var result = await places.ResolvePlaceAsync(mapper.MapResolve(request));
+            return HandleResult(result);
+        }
     }
 }

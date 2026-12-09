@@ -25,6 +25,10 @@ namespace Infrastructure.Configurations
                 .WithMany()
                 .HasForeignKey(p => p.CountryId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasIndex(p => p.OsmId)
+                .IsUnique()
+                .HasFilter("\"OsmId\" IS NOT NULL");
         }
     }
 }

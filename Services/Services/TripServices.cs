@@ -556,12 +556,8 @@ namespace Services.Services
                 .ToList();
 
             var placesById = await _context.Places
-                .Where(place =>
-                    place.IsCatalogPlace &&
-                    placeIds.Contains(place.Id))
-                .ToDictionaryAsync(
-                    place => place.Id,
-                    CancellationToken);
+                .Where(place =>placeIds.Contains(place.Id))
+                .ToDictionaryAsync(place => place.Id, CancellationToken);
 
             if (placesById.Count != placeIds.Count)
             {
