@@ -43,6 +43,14 @@ namespace Services
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IUserServices, UserServices>();
             services.AddScoped<IAccountServices, AccountServices>();
+            services.AddScoped<IAdminServices, AdminServices>();
+
+            services.AddOptions<AdminPanelOptions>()
+                .Bind(configuration.GetSection(AdminPanelOptions.SectionName))
+                .Validate(
+                    AdminPanelOptionsValidation.IsValid,
+                    AdminPanelOptionsValidation.ErrorMessage)
+                .ValidateOnStart();
             services.AddScoped<ITripServices, TripServices>();
             services.AddScoped<IPlaceServices, PlaceServices>();
             services.AddScoped<IBanServices, BanServices>();

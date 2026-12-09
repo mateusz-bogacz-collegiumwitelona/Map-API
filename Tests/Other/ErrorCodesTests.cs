@@ -46,6 +46,7 @@ namespace Tests.Other
             await Assert.That(ErrorCodes.CodeInvalid).IsEqualTo("VER_001");
             await Assert.That(ErrorCodes.CodeExpired).IsEqualTo("VER_002");
             await Assert.That(ErrorCodes.AttemptsExceeded).IsEqualTo("VER_003");
+            await Assert.That(ErrorCodes.PasswordResetTokenInvalid).IsEqualTo("VER_004");
             #endregion
 
             #region Trip
@@ -138,6 +139,7 @@ namespace Tests.Other
                 ErrorCodes.CodeInvalid,
                 ErrorCodes.CodeExpired,
                 ErrorCodes.AttemptsExceeded,
+                ErrorCodes.PasswordResetTokenInvalid,
                 #endregion
 
                 #region Ban / Report
