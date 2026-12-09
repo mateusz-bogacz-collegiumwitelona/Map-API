@@ -17,6 +17,7 @@ using Services.Interfaces.Auth;
 using Services.Options;
 using Services.Response.Admin;
 using Services.QueryExtension;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Services.Services
 {
@@ -94,9 +95,6 @@ namespace Services.Services
                 throw new InvalidOperationException("The Admin role has not been seeded.");
             }
 
-            await using var transaction =
-                await _context.Database.BeginTransactionAsync(token);
-
             var admin = new User
             {
                 UserName = command.Email,
@@ -107,21 +105,38 @@ namespace Services.Services
                 IsPublic = false
             };
 
-            var createResult = await _userManager.CreateAsync(admin, command.Password);
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(token);
 
-            if (!createResult.Succeeded)
+            try
             {
-                return IdentityFailure(createResult);
+                var createResult = await _userManager.CreateAsync(
+                    admin,
+                    command.Password);
+
+                if (!createResult.Succeeded)
+                {
+                    await transaction.RollbackAsync(token);
+                    return IdentityFailure(createResult);
+                }
+
+                var roleResult = await _userManager.AddToRoleAsync(
+                    admin,
+                    RolesConst.Admin);
+
+                if (!roleResult.Succeeded)
+                {
+                    await transaction.RollbackAsync(token);
+                    return IdentityFailure(roleResult);
+                }
+
+                await transaction.CommitAsync(token);
             }
-
-            var roleResult = await _userManager.AddToRoleAsync(admin, RolesConst.Admin);
-
-            if (!roleResult.Succeeded)
+            catch (DbUpdateException exception) when (IsUniqueViolation(exception))
             {
-                return IdentityFailure(roleResult);
+                await transaction.RollbackAsync(token);
+                return EmailTaken();
             }
-
-            await transaction.CommitAsync(token);
 
             await SendWelcomeEmailSafeAsync(admin);
 
@@ -394,15 +409,13 @@ namespace Services.Services
         }
 
         private string BuildPasswordResetLink(string email, string resetToken)
+            => QueryHelpers.AddQueryString(
+                _adminPanelOptions.PasswordResetUrl,
+        new Dictionary<string, string?>
         {
-            var separator = _adminPanelOptions.PasswordResetUrl.Contains('?')
-                ? '&'
-                : '?';
-
-            return $"{_adminPanelOptions.PasswordResetUrl}{separator}" +
-                $"email={Uri.EscapeDataString(email)}&" +
-                $"token={Uri.EscapeDataString(resetToken)}";
-        }
+            ["email"] = email,
+            ["token"] = resetToken
+        });
 
         private async Task SendWelcomeEmailSafeAsync(User admin)
         {

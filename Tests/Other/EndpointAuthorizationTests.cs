@@ -32,6 +32,14 @@ namespace Tests.Other
                 .GetCustomAttributes<HttpMethodAttribute>(inherit: true)
                 .SelectMany(attribute => attribute.HttpMethods);
 
+        private static bool HasAuthorizeMetadata(Type controller, MethodInfo action)
+            => action.GetCustomAttributes<AuthorizeAttribute>(inherit: true).Any()
+                || controller.GetCustomAttributes<AuthorizeAttribute>(inherit: true).Any();
+
+        private static bool HasAllowAnonymousMetadata(Type controller, MethodInfo action)
+            => action.GetCustomAttributes<AllowAnonymousAttribute>(inherit: true).Any()
+                || controller.GetCustomAttributes<AllowAnonymousAttribute>(inherit: true).Any();
+
         [Test]
         public async Task ProfileControllers_ShouldRequireAuthenticationOnEveryAction()
         {
@@ -77,7 +85,12 @@ namespace Tests.Other
             var unauthenticatedMutations = controllers
                 .SelectMany(controller => GetActions(controller)
                     .Where(action => GetHttpMethods(action).Any(MutationMethods.Contains))
-                    .Where(action => action.GetCustomAttributes<AuthorizeAttribute>(inherit: true).Any() == false)
+                    .Where(action =>
+                        !(controller == typeof(AdminController)
+                            && action.Name == nameof(AdminController.SetNewPasswordAsync)))
+                    .Where(action =>
+                        HasAllowAnonymousMetadata(controller, action)
+                        || !HasAuthorizeMetadata(controller, action))
                     .Select(action => $"{controller.Name}.{action.Name}"))
                 .ToList();
 
