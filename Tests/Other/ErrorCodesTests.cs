@@ -62,6 +62,7 @@ namespace Tests.Other
             await Assert.That(ErrorCodes.RouteInvalid).IsEqualTo("TRIP_008");
             await Assert.That(ErrorCodes.DistanceInvalid).IsEqualTo("TRIP_009");
             await Assert.That(ErrorCodes.RouteEndpointsMismatch).IsEqualTo("TRIP_010");
+            await Assert.That(ErrorCodes.WaypointsInvalid).IsEqualTo("TRIP_011");
             #endregion
 
             #region Ban / Report
@@ -131,6 +132,7 @@ namespace Tests.Other
                 ErrorCodes.RouteInvalid,
                 ErrorCodes.DistanceInvalid,
                 ErrorCodes.RouteEndpointsMismatch,
+                ErrorCodes.WaypointsInvalid,
                 #endregion
 
                 #region Verification

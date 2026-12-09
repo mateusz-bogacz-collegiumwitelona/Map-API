@@ -11,6 +11,7 @@ using NetTopologySuite.Geometries;
 using Npgsql;
 using Services.Command.List;
 using Services.Interfaces;
+using Services.Response.RoadRouting;
 using Services.Response.Trip;
 using Services.Services;
 using System.Text.Json;
@@ -29,6 +30,7 @@ namespace Tests.Services
         private static string _connectionString = null!;
 
         private ITripServices _sut = null!;
+        private FakeRoadRoutingServices _roadRouting = null!;
         private string _currentSchema = null!;
         private Country _poland = null!;
         private Country _italy = null!;
@@ -107,10 +109,13 @@ namespace Tests.Services
             _context.Places.AddRange(_krakow, _rome, _warsaw);
             await _context.SaveChangesAsync();
 
+            _roadRouting = new FakeRoadRoutingServices();
+
             _sut = new TripServices(
                 _context,
                 new LoggerFactory().CreateLogger<TripServices>(),
                 new FakeCancellationTokenAccessor(),
+                _roadRouting,
                 new ResourceAuthorizationServices(_context));
         }
 
@@ -1206,6 +1211,7 @@ namespace Tests.Services
                 _context,
                 new LoggerFactory().CreateLogger<TripServices>(),
                 new FakeCancellationTokenAccessor(),
+                _roadRouting,
                 new ResourceAuthorizationServices(_context));
         }
 
@@ -1260,15 +1266,67 @@ namespace Tests.Services
         private static TripSegmentCommand CreateTripSegment(
             TripPointCommand origin,
             TripPointCommand destination,
-            TransportTypeEnum transportType = TransportTypeEnum.Car)
+            TransportTypeEnum transportType = TransportTypeEnum.Car,
+            IReadOnlyList<RoutePointCommand>? waypoints = null)
         {
             return new TripSegmentCommand
             {
                 Origin = origin,
                 Destination = destination,
-                TransportType = transportType
+                TransportType = transportType,
+                Waypoints = waypoints
             };
         }
+
+        private static RoutePointCommand Waypoint(double latitude, double longitude)
+            => new() { Latitude = latitude, Longitude = longitude };
+
+        private static RoadRouteResponse RoadRoute(decimal distanceKm, params (double Longitude, double Latitude)[] points)
+            => new()
+            {
+                Geometry = new LineString(points
+                    .Select(point => new Coordinate(point.Longitude, point.Latitude))
+                    .ToArray())
+                { SRID = GeoConst.SRID },
+                DistanceKm = distanceKm,
+                IsFallbackRoute = false
+            };
+
+        private UpsertTripCommand CreateCarTripCommand(
+            string title,
+            IReadOnlyList<RoutePointCommand>? waypoints)
+            => CreateUpsertTripCommand(
+                title,
+                null,
+                Utc(2025, 6, 1),
+                null,
+                new[]
+                {
+                    CreateTripSegment(
+                        CreateTripPoint("Kraków", 50.0647, 19.945),
+                        CreateTripPoint("Warszawa", 52.2297, 21.0122),
+                        TransportTypeEnum.Car,
+                        waypoints)
+                });
+
+        private UpsertTripCommand CreateThreeCarSegmentsCommand()
+            => CreateUpsertTripCommand(
+                "Trzy odcinki",
+                null,
+                Utc(2025, 6, 1),
+                null,
+                new[]
+                {
+                    CreateTripSegment(
+                        CreateTripPoint("Kraków", 50.0647, 19.945),
+                        CreateTripPoint("Warszawa", 52.2297, 21.0122)),
+                    CreateTripSegment(
+                        CreateTripPoint("Warszawa", 52.2297, 21.0122),
+                        CreateTripPoint("Rzym", 41.9028, 12.4964)),
+                    CreateTripSegment(
+                        CreateTripPoint("Rzym", 41.9028, 12.4964),
+                        CreateTripPoint("Kraków", 50.0647, 19.945))
+                });
 
         private static UpsertTripCommand CreateUpsertTripCommand(
         string title,
@@ -1580,6 +1638,8 @@ namespace Tests.Services
             await Assert.That(deleteResult.ErrorCode)
                 .IsEqualTo(ErrorCodes.AccessDenied);
 
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(1);
+
             var storedTrip = await _context.Trips
                 .AsNoTracking()
                 .SingleAsync(item => item.Id == tripId);
@@ -1652,6 +1712,7 @@ namespace Tests.Services
             await Assert.That(trips).IsEmpty();
             await Assert.That(segments).IsEmpty();
             await Assert.That(places.Count).IsEqualTo(3);
+            await Assert.That(_roadRouting.Commands).IsEmpty();
         }
 
         [Test]
@@ -1797,6 +1858,374 @@ namespace Tests.Services
                 .IsEqualTo(3);
             await Assert.That(updatedSegment.DistanceKm).IsEqualTo(987.65m);
             await Assert.That(updatedSegment.IsFallbackRoute).IsFalse();
+        }
+
+        [Test]
+        public async Task CreateTripAsync_WhenSegmentIsCar_ShouldSaveRoadRouteThroughWaypointsInOrder()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            _roadRouting.Route = _ => RoadRoute(
+                312.45m,
+                (19.94, 50.06),
+                (20.63, 50.87),
+                (21.15, 51.40),
+                (21.01, 52.23));
+
+            var command = CreateCarTripCommand(
+                "Przez Kielce i Radom",
+                [Waypoint(50.87, 20.63), Waypoint(51.40, 21.15)]);
+
+            // Act
+            var result = await service.CreateTripAsync(user.Id, command);
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(1);
+
+            var routeCommand = _roadRouting.Commands[0];
+
+            await Assert.That(routeCommand.Origin.Latitude).IsEqualTo(_krakow.Location.Y);
+            await Assert.That(routeCommand.Origin.Longitude).IsEqualTo(_krakow.Location.X);
+            await Assert.That(routeCommand.Destination.Latitude).IsEqualTo(_warsaw.Location.Y);
+            await Assert.That(routeCommand.Destination.Longitude).IsEqualTo(_warsaw.Location.X);
+            await Assert.That(routeCommand.Waypoints.Count).IsEqualTo(2);
+            await Assert.That(routeCommand.Waypoints[0].Latitude).IsEqualTo(50.87);
+            await Assert.That(routeCommand.Waypoints[1].Latitude).IsEqualTo(51.40);
+
+            var segment = await _context.TripSegments
+                .AsNoTracking()
+                .SingleAsync(item => item.TripId == result.Data!.Id);
+
+            await Assert.That(segment.Geometry.Coordinates.Length).IsEqualTo(4);
+            await Assert.That(segment.Geometry.SRID).IsEqualTo(GeoConst.SRID);
+            await Assert.That(segment.DistanceKm).IsEqualTo(312.45m);
+            await Assert.That(segment.IsFallbackRoute).IsFalse();
+            await Assert.That(segment.Waypoints!.SRID).IsEqualTo(GeoConst.SRID);
+            await Assert.That(segment.Waypoints.Coordinates.Length).IsEqualTo(2);
+            await Assert.That(segment.Waypoints.Coordinates[0].Y).IsEqualTo(50.87);
+            await Assert.That(segment.Waypoints.Coordinates[0].X).IsEqualTo(20.63);
+            await Assert.That(segment.Waypoints.Coordinates[1].Y).IsEqualTo(51.40);
+            await Assert.That(segment.Waypoints.Coordinates[1].X).IsEqualTo(21.15);
+
+            var responseSegment = result.Data!.Segments.Single();
+
+            await Assert.That(responseSegment.DistanceKm).IsEqualTo(312.45m);
+            await Assert.That(responseSegment.IsFallbackRoute).IsFalse();
+            await Assert.That(responseSegment.Waypoints.Count).IsEqualTo(2);
+            await Assert.That(responseSegment.Waypoints[0].Latitude).IsEqualTo(50.87);
+            await Assert.That(responseSegment.Waypoints[1].Longitude).IsEqualTo(21.15);
+        }
+
+        [Test]
+        [Arguments(TransportTypeEnum.Plane)]
+        [Arguments(TransportTypeEnum.Train)]
+        [Arguments(TransportTypeEnum.Other)]
+        public async Task CreateTripAsync_WhenSegmentIsNotCar_ShouldSaveStraightLineWithoutRoadRouting(TransportTypeEnum transportType)
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            var command = CreateUpsertTripCommand(
+                "Bez drogi",
+                null,
+                Utc(2025, 6, 1),
+                null,
+                new[]
+                {
+                    CreateTripSegment(
+                        CreateTripPoint("Kraków", 50.0647, 19.945),
+                        CreateTripPoint("Rzym", 41.9028, 12.4964),
+                        transportType)
+                });
+
+            // Act
+            var result = await service.CreateTripAsync(user.Id, command);
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(_roadRouting.Commands).IsEmpty();
+
+            var segment = await _context.TripSegments
+                .AsNoTracking()
+                .SingleAsync(item => item.TripId == result.Data!.Id);
+
+            await Assert.That(segment.Geometry.Coordinates.Length).IsEqualTo(2);
+            await Assert.That(segment.IsFallbackRoute).IsTrue();
+            await Assert.That(segment.Waypoints).IsNull();
+            await Assert.That(result.Data!.Segments.Single().Waypoints).IsEmpty();
+        }
+
+        [Test]
+        public async Task CreateTripAsync_WhenRoadRouteIsFallback_ShouldSaveItAsFallbackRoute()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            // Act
+            var result = await service.CreateTripAsync(
+                user.Id,
+                CreateCarTripCommand("Bez połączenia", [Waypoint(50.87, 20.63)]));
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(1);
+
+            var segment = await _context.TripSegments
+                .AsNoTracking()
+                .SingleAsync(item => item.TripId == result.Data!.Id);
+
+            await Assert.That(segment.IsFallbackRoute).IsTrue();
+            await Assert.That(segment.Geometry.Coordinates.Length).IsEqualTo(3);
+            await Assert.That(segment.Waypoints!.Coordinates.Length).IsEqualTo(1);
+        }
+
+        [Test]
+        public async Task CreateTripAsync_WhenRoadRoutingIsUnavailable_ShouldNotCallItForRemainingCarSegments()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            _roadRouting.Route = _ => RoadRoute(
+                293.41m,
+                (19.945, 50.0647),
+                (21.0122, 52.2297)) with
+            {
+                IsFallbackRoute = true,
+                IsProviderUnavailable = true
+            };
+
+            // Act
+            var result = await service.CreateTripAsync(user.Id, CreateThreeCarSegmentsCommand());
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(1);
+            await Assert.That(_roadRouting.FallbackCommands.Count).IsEqualTo(2);
+
+            var segments = await _context.TripSegments
+                .AsNoTracking()
+                .Where(item => item.TripId == result.Data!.Id)
+                .ToListAsync();
+
+            await Assert.That(segments.Count).IsEqualTo(3);
+            await Assert.That(segments.All(segment => segment.IsFallbackRoute)).IsTrue();
+        }
+
+        [Test]
+        public async Task CreateTripAsync_WhenOneCarSegmentHasNoRoadRoute_ShouldKeepRoutingTheOtherSegments()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+            var calls = 0;
+
+            _roadRouting.Route = _ => calls++ == 0
+                ? RoadRoute(293.41m, (19.945, 50.0647), (21.0122, 52.2297)) with { IsFallbackRoute = true }
+                : RoadRoute(1000m, (21.0122, 52.2297), (12.4964, 41.9028));
+
+            // Act
+            var result = await service.CreateTripAsync(user.Id, CreateThreeCarSegmentsCommand());
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(3);
+            await Assert.That(_roadRouting.FallbackCommands).IsEmpty();
+        }
+
+        [Test]
+        public async Task UpdateTripAsync_WhenCarSegmentIsUnchanged_ShouldKeepRoadRouteWithoutRoutingAgain()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            _roadRouting.Route = _ => RoadRoute(
+                295.49m,
+                (19.94, 50.06),
+                (20.63, 50.87),
+                (21.01, 52.23));
+
+            var created = await service.CreateTripAsync(
+                user.Id,
+                CreateCarTripCommand("Pierwotna nazwa", [Waypoint(50.87, 20.63)]));
+
+            var segmentId = created.Data!.Segments.Single().SegmentId;
+            _roadRouting.Commands.Clear();
+
+            // Act
+            var result = await service.UpdateTripAsync(
+                user.Id,
+                created.Data.Id,
+                CreateCarTripCommand("Zmieniona nazwa", [Waypoint(50.87, 20.63)]));
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(_roadRouting.Commands).IsEmpty();
+            await Assert.That(result.Data!.Segments.Single().SegmentId).IsEqualTo(segmentId);
+
+            var segment = await _context.TripSegments
+                .AsNoTracking()
+                .SingleAsync(item => item.Id == segmentId);
+
+            await Assert.That(segment.Geometry.Coordinates.Length).IsEqualTo(3);
+            await Assert.That(segment.DistanceKm).IsEqualTo(295.49m);
+            await Assert.That(segment.IsFallbackRoute).IsFalse();
+        }
+
+        [Test]
+        public async Task UpdateTripAsync_WhenWaypointsChange_ShouldRouteAgainAndReplaceSegment()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            _roadRouting.Route = _ => RoadRoute(
+                295.49m,
+                (19.94, 50.06),
+                (20.63, 50.87),
+                (21.01, 52.23));
+
+            var created = await service.CreateTripAsync(
+                user.Id,
+                CreateCarTripCommand("Przez Kielce", [Waypoint(50.87, 20.63)]));
+
+            var previousSegmentId = created.Data!.Segments.Single().SegmentId;
+            _roadRouting.Commands.Clear();
+
+            _roadRouting.Route = _ => RoadRoute(
+                304.93m,
+                (19.94, 50.06),
+                (21.15, 51.40),
+                (21.01, 52.23));
+
+            // Act
+            var result = await service.UpdateTripAsync(
+                user.Id,
+                created.Data.Id,
+                CreateCarTripCommand("Przez Radom", [Waypoint(51.40, 21.15)]));
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(_roadRouting.Commands.Count).IsEqualTo(1);
+            await Assert.That(_roadRouting.Commands[0].Waypoints.Single().Latitude).IsEqualTo(51.40);
+
+            var responseSegment = result.Data!.Segments.Single();
+
+            await Assert.That(responseSegment.SegmentId).IsNotEqualTo(previousSegmentId);
+            await Assert.That(responseSegment.DistanceKm).IsEqualTo(304.93m);
+            await Assert.That(responseSegment.Waypoints.Single().Latitude).IsEqualTo(51.40);
+
+            var previousSegment = await _context.TripSegments
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .SingleAsync(item => item.Id == previousSegmentId);
+
+            await Assert.That(previousSegment.IsDeleted).IsTrue();
+        }
+
+        [Test]
+        public async Task UpdateTripAsync_WhenKeptCarSegmentHasFallbackRoute_ShouldKeepItWithoutRoutingAgain()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            var created = await service.CreateTripAsync(
+                user.Id,
+                CreateCarTripCommand("Najpierw bez drogi", null));
+
+            var segmentId = created.Data!.Segments.Single().SegmentId;
+            _roadRouting.Commands.Clear();
+
+            // Act
+            var result = await service.UpdateTripAsync(
+                user.Id,
+                created.Data.Id,
+                CreateCarTripCommand("Nowa nazwa", null));
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(_roadRouting.Commands).IsEmpty();
+            await Assert.That(result.Data!.Segments.Single().SegmentId).IsEqualTo(segmentId);
+
+            var segment = await _context.TripSegments
+                .AsNoTracking()
+                .SingleAsync(item => item.Id == segmentId);
+
+            await Assert.That(segment.IsFallbackRoute).IsTrue();
+            await Assert.That(segment.Geometry.Coordinates.Length).IsEqualTo(2);
+        }
+
+        [Test]
+        public async Task GetTripDetailsAsync_ShouldReturnWaypointsInOrder()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            var created = await service.CreateTripAsync(
+                user.Id,
+                CreateCarTripCommand("Z punktami", [Waypoint(50.87, 20.63), Waypoint(51.40, 21.15)]));
+
+            // Act
+            var result = await service.GetTripDetailsAsync(user.Id, created.Data!.Id);
+
+            // Assert
+            var waypoints = result.Data!.Segments.Single().Waypoints;
+
+            await Assert.That(waypoints.Count).IsEqualTo(2);
+            await Assert.That(waypoints[0].Latitude).IsEqualTo(50.87);
+            await Assert.That(waypoints[0].Longitude).IsEqualTo(20.63);
+            await Assert.That(waypoints[1].Latitude).IsEqualTo(51.40);
+            await Assert.That(waypoints[1].Longitude).IsEqualTo(21.15);
+        }
+
+        [Test]
+        public async Task GetTripRoutesAsync_ShouldReturnWaypointsInOrder()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var service = CreateManagementService();
+
+            await service.CreateTripAsync(
+                user.Id,
+                CreateCarTripCommand("Z punktami", [Waypoint(50.87, 20.63), Waypoint(51.40, 21.15)]));
+
+            // Act
+            var result = await service.GetTripRoutesAsync(user.Id);
+
+            // Assert
+            var waypoints = result.Data!.Single().Segments.Single().Waypoints;
+
+            await Assert.That(waypoints.Count).IsEqualTo(2);
+            await Assert.That(waypoints[0].Latitude).IsEqualTo(50.87);
+            await Assert.That(waypoints[1].Longitude).IsEqualTo(21.15);
         }
 
         [Test]

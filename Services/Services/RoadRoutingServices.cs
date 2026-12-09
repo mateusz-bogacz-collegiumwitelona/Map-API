@@ -12,6 +12,7 @@ using Services.Interfaces;
 using Services.Options;
 using Services.Response.RoadRouting;
 using Services.Response.Trip;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -44,14 +45,12 @@ namespace Services.Services
 
         public async Task<RoadRouteResponse> GetRoadRouteAsync(RoadRouteCommand command)
         {
-            var points = new List<GeoCoordinate>(command.Waypoints.Count + 2) { command.Origin };
-            points.AddRange(command.Waypoints);
-            points.Add(command.Destination);
+            var points = ToPoints(command);
 
             if (string.IsNullOrWhiteSpace(_options.ApiKey))
             {
                 _logger.LogWarning("Road routing API key is not configured. Using a straight-line route through {Count} points", points.Count);
-                return CreateFallbackRoute(points);
+                return CreateFallbackRoute(points, isProviderUnavailable: true);
             }
 
             try
@@ -73,7 +72,7 @@ namespace Services.Services
                 if (!response.IsSuccessStatusCode)
                 {
                     _logger.LogWarning("Road routing provider returned status code {StatusCode}. Using a straight-line route through {Count} points", (int)response.StatusCode, points.Count);
-                    return CreateFallbackRoute(points);
+                    return CreateFallbackRoute(points, IsProviderFailure(response.StatusCode));
                 }
 
                 var featureCollection = await response.Content.ReadFromJsonAsync<FeatureCollection>(GeoJsonOptions, _ct);
@@ -82,7 +81,7 @@ namespace Services.Services
                 if (route is null)
                 {
                     _logger.LogWarning("Road routing provider returned no usable route. Using a straight-line route through {Count} points", points.Count);
-                    return CreateFallbackRoute(points);
+                    return CreateFallbackRoute(points, isProviderUnavailable: false);
                 }
 
                 _logger.LogInformation("Calculated road route through {Count} points with {GeometryPoints} geometry points and {DistanceKm} km", points.Count, route.Geometry.NumPoints, route.DistanceKm);
@@ -92,17 +91,17 @@ namespace Services.Services
             catch (OperationCanceledException) when (!_ct.IsCancellationRequested)
             {
                 _logger.LogWarning("Road routing provider did not respond within {TimeoutSeconds} seconds. Using a straight-line route through {Count} points", _options.TimeoutSeconds, points.Count);
-                return CreateFallbackRoute(points);
+                return CreateFallbackRoute(points, isProviderUnavailable: true);
             }
             catch (HttpRequestException ex)
             {
                 _logger.LogWarning(ex, "Road routing provider could not be reached. Using a straight-line route through {Count} points", points.Count);
-                return CreateFallbackRoute(points);
+                return CreateFallbackRoute(points, isProviderUnavailable: true);
             }
             catch (JsonException ex)
             {
                 _logger.LogWarning(ex, "Road routing provider returned an invalid response. Using a straight-line route through {Count} points", points.Count);
-                return CreateFallbackRoute(points);
+                return CreateFallbackRoute(points, isProviderUnavailable: true);
             }
         }
 
@@ -149,7 +148,27 @@ namespace Services.Services
             };
         }
 
-        private static RoadRouteResponse CreateFallbackRoute(IReadOnlyList<GeoCoordinate> points)
+        public RoadRouteResponse GetFallbackRoute(RoadRouteCommand command)
+            => CreateFallbackRoute(ToPoints(command), isProviderUnavailable: false);
+
+        private static List<GeoCoordinate> ToPoints(RoadRouteCommand command)
+        {
+            var points = new List<GeoCoordinate>(command.Waypoints.Count + 2) { command.Origin };
+            points.AddRange(command.Waypoints);
+            points.Add(command.Destination);
+
+            return points;
+        }
+
+        private static bool IsProviderFailure(HttpStatusCode statusCode)
+            => statusCode is HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden
+                or HttpStatusCode.TooManyRequests
+                || (int)statusCode >= 500;
+
+        private static RoadRouteResponse CreateFallbackRoute(
+            IReadOnlyList<GeoCoordinate> points,
+            bool isProviderUnavailable)
         {
             var coordinates = points.Select(ToCoordinate).ToArray();
             var distanceKm = 0d;
@@ -163,7 +182,8 @@ namespace Services.Services
             {
                 Geometry = new LineString(coordinates) { SRID = GeoConst.SRID },
                 DistanceKm = RoundDistanceKm(distanceKm),
-                IsFallbackRoute = true
+                IsFallbackRoute = true,
+                IsProviderUnavailable = isProviderUnavailable
             };
         }
 

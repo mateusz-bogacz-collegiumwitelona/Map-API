@@ -7,6 +7,7 @@ namespace Domain.Const
 
         public const int MinRoutePoints = 2;
         public const int MaxRoutePoints = 10000;
+        public const int MaxSegments = 30;
         public const decimal MinRouteDistanceKm = 0.01m;
         public const decimal MaxRouteDistanceKm = 40075m;
         public const double RouteEndpointToleranceKm = 10.0;
