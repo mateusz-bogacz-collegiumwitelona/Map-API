@@ -13,6 +13,7 @@ using Services.Command.List;
 using Services.Command.RoadRouting;
 using Services.Command.Trip;
 using Services.Helpers;
+using Services.Helpers.Models;
 using Services.Interfaces;
 using Services.QueryExtension;
 using Services.Response.RoadRouting;
@@ -125,7 +126,7 @@ namespace Services.Services
                     CountryId = s.OriginPlace.CountryId,
                     CountryCode = s.OriginPlace.Country.Code,
                     CountryName = s.OriginPlace.Country.Name,
-                    PlaceName = s.OriginPlace.Name
+                    PlaceName = (string?)s.OriginPlace.Name
                 })
                 .Union(segments.Select(s => new
                 {
@@ -135,9 +136,64 @@ namespace Services.Services
                     CountryId = s.DestinationPlace.CountryId,
                     CountryCode = s.DestinationPlace.Country.Code,
                     CountryName = s.DestinationPlace.Country.Name,
-                    PlaceName = s.DestinationPlace.Name
+                    PlaceName = (string?)s.DestinationPlace.Name
                 }))
                 .ToListAsync(_ct);
+
+            var landSegments = await segments
+                .Where(s => s.TransportType != TransportTypeEnum.Plane && !s.IsFallbackRoute)
+                .Select(s => new
+                {
+                    s.Id,
+                    s.TripId,
+                    TripTitle = s.Trip.Title,
+                    s.Trip.StartDate
+                })
+                .ToListAsync(_ct);
+
+            var transitBySegment = await ResolveTransitCountriesBySegmentAsync(
+                landSegments.Select(s => s.Id).ToList());
+
+            if (transitBySegment.Count > 0)
+            {
+                var transitCodes = transitBySegment.Values
+                    .SelectMany(codes => codes)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                var transitCountryMeta = await _context.Countries
+                    .AsNoTracking()
+                    .Where(c => transitCodes.Contains(c.Code))
+                    .ToDictionaryAsync(
+                        c => c.Code,
+                        c => new { c.Id, c.Code, c.Name },
+                        StringComparer.OrdinalIgnoreCase,
+                        _ct);
+
+                foreach (var seg in landSegments)
+                {
+                    if (!transitBySegment.TryGetValue(seg.Id, out var codes))
+                    {
+                        continue;
+                    }
+
+                    foreach (var code in codes)
+                    {
+                        if (transitCountryMeta.TryGetValue(code, out var country))
+                        {
+                            places.Add(new
+                            {
+                                seg.TripId,
+                                seg.TripTitle,
+                                seg.StartDate,
+                                CountryId = country.Id,
+                                CountryCode = country.Code,
+                                CountryName = country.Name,
+                                PlaceName = (string?)null
+                            });
+                        }
+                    }
+                }
+            }
 
             var countries = places
                 .GroupBy(p => new { p.CountryId, p.CountryCode, p.CountryName })
@@ -146,7 +202,12 @@ namespace Services.Services
                 {
                     CountryCode = g.Key.CountryCode,
                     CountryName = g.Key.CountryName,
-                    PlaceNames = g.Select(p => p.PlaceName).Distinct().Order().ToList(),
+                    PlaceNames = g
+                        .Where(p => p.PlaceName != null)
+                        .Select(p => p.PlaceName!)
+                        .Distinct()
+                        .Order()
+                        .ToList(),
                     Trips = g
                         .Select(p => new VisitedCountryTripResponse
                         {
@@ -553,7 +614,7 @@ namespace Services.Services
 
             var landSegmentIds = trips
                 .SelectMany(t => t.Segments)
-                .Where(s => s.TransportType != TransportTypeEnum.Plane) 
+                .Where(s => s.TransportType != TransportTypeEnum.Plane && !s.IsFallbackRoute)
                 .Select(s => s.SegmentId)
                 .ToList();
 
@@ -590,32 +651,40 @@ namespace Services.Services
             return await query
                 .OrderByDescending(t => t.StartDate)
                 .ThenBy(t => t.Id)
-                .Select(t => new TravelMapTripData(
-                    t.Id,
-                    t.Title,
-                    t.StartDate,
-                    t.EndDate,
-                    _context.TripSegments
+                .Select(t => new TravelMapTripData
+                {
+                    TripId = t.Id,
+                    Title = t.Title,
+                    StartDate = t.StartDate,
+                    EndDate = t.EndDate,
+                    Segments = _context.TripSegments
                         .Where(s => s.TripId == t.Id)
                         .OrderBy(s => s.OrderIndex)
-                        .Select(s => new TravelMapSegmentData(
-                            s.Id,
-                            s.OrderIndex,
-                            s.TransportType,
-                            s.DistanceKm,
-                            s.IsFallbackRoute,
-                            s.Geometry,
-                            new TravelMapPlaceData(
-                                s.OriginPlaceId,
-                                s.OriginPlace.Name,
-                                s.OriginPlace.Location,
-                                s.OriginPlace.Country.Code),
-                            new TravelMapPlaceData(
-                                s.DestinationPlaceId,
-                                s.DestinationPlace.Name,
-                                s.DestinationPlace.Location,
-                                s.DestinationPlace.Country.Code)))
-                        .ToList()))
+                        .Select(s => new TravelMapSegmentData
+                        {
+                            SegmentId = s.Id,
+                            OrderIndex = s.OrderIndex,
+                            TransportType = s.TransportType,
+                            DistanceKm = s.DistanceKm,
+                            IsFallbackRoute = s.IsFallbackRoute,
+                            Geometry = s.Geometry,
+                            Origin = new TravelMapPlaceData
+                            {
+                                PlaceId = s.OriginPlaceId,
+                                Name = s.OriginPlace.Name,
+                                Location = s.OriginPlace.Location,
+                                CountryCode = s.OriginPlace.Country.Code
+                            },
+                            Destination = new TravelMapPlaceData
+                            {
+                                PlaceId = s.DestinationPlaceId,
+                                Name = s.DestinationPlace.Name,
+                                Location = s.DestinationPlace.Location,
+                                CountryCode = s.DestinationPlace.Country.Code
+                            }
+                        })
+                        .ToList()
+                })
                 .ToListAsync(_ct);
         }
 

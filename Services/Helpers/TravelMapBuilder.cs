@@ -1,37 +1,11 @@
 ﻿using Domain.Const;
-using Domain.Enum;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Simplify;
+using Services.Helpers.Models;
 using Services.Response.Trip;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace Services.Helpers
 {
-    public sealed record TravelMapTripData(
-        Guid TripId,
-        string Title,
-        DateTime StartDate,
-        DateTime? EndDate,
-        IReadOnlyList<TravelMapSegmentData> Segments);
-
-    public sealed record TravelMapSegmentData(
-        Guid SegmentId,
-        int OrderIndex,
-        TransportTypeEnum TransportType,
-        decimal DistanceKm,
-        bool IsFallbackRoute,
-        Geometry Geometry,
-        TravelMapPlaceData Origin,
-        TravelMapPlaceData Destination);
-
-    public sealed record TravelMapPlaceData(
-        Guid PlaceId,
-        string Name,
-        Point Location,
-        string CountryCode);
-
     public static class TravelMapBuilder
     {
         public static TravelMapResponse Build(
@@ -50,7 +24,7 @@ namespace Services.Helpers
             }
 
             var countryStats = new Dictionary<string, (int Count, DateTime First, DateTime Last)>(StringComparer.OrdinalIgnoreCase);
-            var uniquePlaces = new Dictionary<Guid, TripPointResponse>();
+            var uniquePlaces = new Dictionary<Guid, TravelMapPlaceResponse>();
             var envelope = new Envelope();
             var tripResponses = new List<TravelMapTripResponse>(trips.Count);
 
@@ -91,9 +65,9 @@ namespace Services.Helpers
         }
 
         private static void CollectSegmentCountries(
-            TravelMapSegmentData seg,
-            IReadOnlyDictionary<Guid, HashSet<string>> segmentTransitCountries,
-            HashSet<string> tripCountries)
+             TravelMapSegmentData seg,
+             IReadOnlyDictionary<Guid, HashSet<string>> segmentTransitCountries,
+             HashSet<string> tripCountries)
         {
             tripCountries.Add(seg.Origin.CountryCode);
             tripCountries.Add(seg.Destination.CountryCode);
@@ -105,7 +79,7 @@ namespace Services.Helpers
         }
 
         private static void RegisterPlace(
-            Dictionary<Guid, TripPointResponse> uniquePlaces,
+            Dictionary<Guid, TravelMapPlaceResponse> uniquePlaces,
             Envelope envelope,
             TravelMapPlaceData place)
         {
@@ -113,12 +87,13 @@ namespace Services.Helpers
 
             if (!uniquePlaces.ContainsKey(place.PlaceId))
             {
-                uniquePlaces[place.PlaceId] = new TripPointResponse
+                uniquePlaces[place.PlaceId] = new TravelMapPlaceResponse
                 {
                     PlaceId = place.PlaceId,
                     Name = place.Name,
                     Latitude = place.Location.Y,
-                    Longitude = place.Location.X
+                    Longitude = place.Location.X,
+                    CountryCode = place.CountryCode
                 };
             }
         }

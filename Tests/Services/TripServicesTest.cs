@@ -1009,9 +1009,9 @@ namespace Tests.Services
             var warsaw = await AddPlaceAsync("Warszawa", _poland);
             var older = await AddTripAsync(user, Utc(2023, 1, 1), "Older");
             var newer = await AddTripAsync(user, Utc(2025, 1, 1), "Newer");
-            await AddSegmentAsync(older, 0, origin: warsaw, destination: _krakow);
-            await AddSegmentAsync(newer, 0, origin: _krakow, destination: warsaw);
-            await AddSegmentAsync(newer, 1, origin: warsaw, destination: _krakow);
+            await AddSegmentAsync(older, 0, isFallbackRoute: true, origin: warsaw, destination: _krakow);
+            await AddSegmentAsync(newer, 0, isFallbackRoute: true, origin: _krakow, destination: warsaw);
+            await AddSegmentAsync(newer, 1, isFallbackRoute: true, origin: warsaw, destination: _krakow);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id);
@@ -1030,8 +1030,8 @@ namespace Tests.Services
             var warsaw = await AddPlaceAsync("Warszawa", _poland);
             var trip2024 = await AddTripAsync(user, Utc(2024, 12, 31, 23, 59));
             var trip2025 = await AddTripAsync(user, Utc(2025, 1, 1));
-            await AddSegmentAsync(trip2024, 0);
-            await AddSegmentAsync(trip2025, 0, origin: warsaw, destination: warsaw);
+            await AddSegmentAsync(trip2024, 0, isFallbackRoute: true);
+            await AddSegmentAsync(trip2025, 0, isFallbackRoute: true, origin: warsaw, destination: warsaw);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id, year: 2025);
@@ -2355,7 +2355,7 @@ namespace Tests.Services
 
             await Assert.That(map.Places.Count).IsEqualTo(3);
             await Assert.That(map.Places.Select(p => p.PlaceId).Distinct().Count()).IsEqualTo(3);
-            
+
             await Assert.That(map.Bounds).IsNotNull();
             await Assert.That(map.Bounds!.MinLatitude).IsEqualTo(41.90);
             await Assert.That(map.Bounds.MaxLatitude).IsEqualTo(52.23);
@@ -2599,6 +2599,44 @@ namespace Tests.Services
             } while (b >= 0x20);
 
             return (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_WhenRouteIsFallbackStraightLine_ShouldNotIncludeTransitCountries()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var austria = CreateCountry("Austria", "AT");
+            austria.Boundary = CreateCountryBoundary(15.0, 47.0, 17.0, 48.0);
+            _context.Countries.Add(austria);
+            await _context.SaveChangesAsync();
+
+            var user = await AddUserAsync();
+            var trip = await AddTripAsync(user, Utc(2025, 6, 1), "Pociąg / fallback do Rzymu");
+
+            await AddSegmentAsync(
+                trip,
+                orderIndex: 0,
+                transportType: TransportTypeEnum.Train,
+                isFallbackRoute: true,
+                origin: _krakow,
+                destination: _rome,
+                route: new[]
+                {
+                    _krakow.Location.Coordinate,
+                    new Coordinate(16.00, 47.50),
+                    _rome.Location.Coordinate
+                });
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id);
+
+            // Assert
+            var codes = result.Data!.VisitedCountries.Select(c => c.IsoCode).ToList();
+            await Assert.That(codes).Contains("PL");
+            await Assert.That(codes).Contains("IT");
+            await Assert.That(codes).DoesNotContain("AT");
         }
         #endregion
     }
