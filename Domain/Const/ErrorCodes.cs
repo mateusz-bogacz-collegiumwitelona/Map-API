@@ -63,6 +63,8 @@
 
         #region Place
         public const string PlaceSearchQueryInvalid = "PLACE_001";
+        public const string PlaceResolveInvalid = "PLACE_002";
+        public const string PlaceCountryNotFound = "PLACE_003";
         #endregion
 
         #region Ban / Report

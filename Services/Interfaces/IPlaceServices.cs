@@ -7,5 +7,6 @@ namespace Services.Interfaces
     public interface IPlaceServices
     {
         Task<Result<List<PlaceSearchResponse>>> SearchPlacesAsync(PlaceSearchCommand command);
+        Task<Result<PlaceSearchResponse>> ResolvePlaceAsync(ResolvePlaceCommand command);
     }
 }
