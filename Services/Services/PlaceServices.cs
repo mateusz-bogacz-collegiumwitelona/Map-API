@@ -166,10 +166,8 @@ namespace Services.Services
                 .Select(c => new { c.Id, c.Name, c.Code })
                 .FirstOrDefaultAsync(_ct);
 
-            if (byCode is not null)
-            {
-                return (byCode.Id, byCode.Name, byCode.Code);
-            }
+            if (byCode is not null) return (byCode.Id, byCode.Name, byCode.Code);
+            
 
             var byLocation = await _context.Countries
                 .AsNoTracking()
