@@ -1,6 +1,5 @@
 using Domain.Const;
 using Domain.Enum;
-using Domain.Exceptions;
 using Domain.Models;
 using Infrastructure;
 using Infrastructure.Interceptors;
@@ -10,6 +9,8 @@ using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 using Npgsql;
 using Services.Command.List;
+using Services.Command.Place;
+using Services.Command.Trip;
 using Services.Interfaces;
 using Services.Response.RoadRouting;
 using Services.Response.Trip;
@@ -17,8 +18,6 @@ using Services.Services;
 using System.Text.Json;
 using Testcontainers.PostgreSql;
 using Tests.Fakes;
-using Services.Command.Trip;
-using Services.Command.Place;
 
 namespace Tests.Services
 {
@@ -1010,9 +1009,9 @@ namespace Tests.Services
             var warsaw = await AddPlaceAsync("Warszawa", _poland);
             var older = await AddTripAsync(user, Utc(2023, 1, 1), "Older");
             var newer = await AddTripAsync(user, Utc(2025, 1, 1), "Newer");
-            await AddSegmentAsync(older, 0, origin: warsaw, destination: _krakow);
-            await AddSegmentAsync(newer, 0, origin: _krakow, destination: warsaw);
-            await AddSegmentAsync(newer, 1, origin: warsaw, destination: _krakow);
+            await AddSegmentAsync(older, 0, isFallbackRoute: true, origin: warsaw, destination: _krakow);
+            await AddSegmentAsync(newer, 0, isFallbackRoute: true, origin: _krakow, destination: warsaw);
+            await AddSegmentAsync(newer, 1, isFallbackRoute: true, origin: warsaw, destination: _krakow);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id);
@@ -1031,8 +1030,8 @@ namespace Tests.Services
             var warsaw = await AddPlaceAsync("Warszawa", _poland);
             var trip2024 = await AddTripAsync(user, Utc(2024, 12, 31, 23, 59));
             var trip2025 = await AddTripAsync(user, Utc(2025, 1, 1));
-            await AddSegmentAsync(trip2024, 0);
-            await AddSegmentAsync(trip2025, 0, origin: warsaw, destination: warsaw);
+            await AddSegmentAsync(trip2024, 0, isFallbackRoute: true);
+            await AddSegmentAsync(trip2025, 0, isFallbackRoute: true, origin: warsaw, destination: warsaw);
 
             // Act
             var result = await _sut.GetVisitedCountriesAsync(user.Id, year: 2025);
@@ -2269,6 +2268,358 @@ namespace Tests.Services
             await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
             await Assert.That(result.Data!.Segments.Single().Origin.PlaceId).IsEqualTo(nonCatalogOrigin.Id);
             await Assert.That(result.Data.Segments.Single().Origin.Name).IsEqualTo("Zakopane");
+        }
+        #endregion
+
+        #region Travel map
+        [Test]
+        public async Task GetTravelMapAsync_ShouldAggregateCountriesTripsPlacesAndBounds()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var trip = await AddTripAsync(
+                user,
+                Utc(2025, 5, 1),
+                title: "Eurotrip",
+                endDate: Utc(2025, 5, 10));
+
+            await AddSegmentAsync(
+                trip,
+                orderIndex: 0,
+                transportType: TransportTypeEnum.Train,
+                distanceKm: 100.25m,
+                origin: _krakow,
+                destination: _warsaw,
+                route: new[]
+                {
+                    _krakow.Location.Coordinate,
+                    _warsaw.Location.Coordinate
+                });
+
+            await AddSegmentAsync(
+                trip,
+                orderIndex: 1,
+                transportType: TransportTypeEnum.Plane,
+                distanceKm: 1300.75m,
+                origin: _warsaw,
+                destination: _rome,
+                route: new[]
+                {
+                    _warsaw.Location.Coordinate,
+                    _rome.Location.Coordinate
+                });
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id);
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
+            var map = result.Data!;
+
+            await Assert.That(map.VisitedCountries.Count).IsEqualTo(2);
+            await Assert.That(map.VisitedCountries.Select(c => c.IsoCode).SequenceEqual(new[] { "IT", "PL" })).IsTrue();
+
+            var poland = map.VisitedCountries.Single(c => c.IsoCode == "PL");
+            await Assert.That(poland.TripCount).IsEqualTo(1);
+            await Assert.That(poland.FirstVisitedAt).IsEqualTo(Utc(2025, 5, 1));
+            await Assert.That(poland.LastVisitedAt).IsEqualTo(Utc(2025, 5, 10));
+
+            var returnedTrip = map.Trips.Single();
+            await Assert.That(returnedTrip.TripId).IsEqualTo(trip.Id);
+            await Assert.That(returnedTrip.Title).IsEqualTo("Eurotrip");
+            await Assert.That(returnedTrip.StartDate).IsEqualTo(Utc(2025, 5, 1));
+            await Assert.That(returnedTrip.EndDate).IsEqualTo(Utc(2025, 5, 10));
+            await Assert.That(returnedTrip.TotalDistanceKm).IsEqualTo(1401.00m);
+            await Assert.That(returnedTrip.Segments.Select(s => s.OrderIndex).SequenceEqual(new[] { 0, 1 })).IsTrue();
+            await Assert.That(returnedTrip.Segments[0].TransportType).IsEqualTo(TransportTypeEnum.Train);
+            await Assert.That(returnedTrip.Segments[0].EncodedPolyline).IsNotEmpty();
+
+            await Assert.That(map.Places.Count).IsEqualTo(3);
+            await Assert.That(map.Places.Select(p => p.PlaceId).Distinct().Count()).IsEqualTo(3);
+
+            await Assert.That(map.Bounds).IsNotNull();
+            await Assert.That(map.Bounds!.MinLatitude).IsEqualTo(41.90);
+            await Assert.That(map.Bounds.MaxLatitude).IsEqualTo(52.23);
+            await Assert.That(map.Bounds.MinLongitude).IsEqualTo(12.49);
+            await Assert.That(map.Bounds.MaxLongitude).IsEqualTo(21.01);
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_WhenLandRouteCrossesTransitCountry_ShouldIncludeTransitCountry()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var austria = CreateCountry("Austria", "AT");
+            austria.Boundary = CreateCountryBoundary(15.0, 47.0, 17.0, 48.0);
+            _context.Countries.Add(austria);
+            await _context.SaveChangesAsync();
+
+            var user = await AddUserAsync();
+            var trip = await AddTripAsync(user, Utc(2025, 6, 1), "Do Włoch autem");
+
+            await AddSegmentAsync(
+                trip,
+                orderIndex: 0,
+                transportType: TransportTypeEnum.Car,
+                origin: _krakow,
+                destination: _rome,
+                route: new[]
+                {
+                    _krakow.Location.Coordinate,
+                    new Coordinate(16.00, 47.50),
+                    _rome.Location.Coordinate
+                });
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id);
+
+            // Assert
+            var codes = result.Data!.VisitedCountries.Select(c => c.IsoCode).ToList();
+            await Assert.That(codes).Contains("PL");
+            await Assert.That(codes).Contains("AT");
+            await Assert.That(codes).Contains("IT");
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_WhenFlightCrossesThirdCountry_ShouldOnlyIncludeOriginAndDestinationCountries()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var austria = CreateCountry("Austria", "AT");
+            austria.Boundary = CreateCountryBoundary(15.0, 47.0, 17.0, 48.0);
+            _context.Countries.Add(austria);
+            await _context.SaveChangesAsync();
+
+            var user = await AddUserAsync();
+            var trip = await AddTripAsync(user, Utc(2025, 6, 1), "Lot do Rzymu");
+
+            await AddSegmentAsync(
+                trip,
+                orderIndex: 0,
+                transportType: TransportTypeEnum.Plane,
+                origin: _krakow,
+                destination: _rome,
+                route: new[]
+                {
+                    _krakow.Location.Coordinate,
+                    new Coordinate(16.00, 47.50),
+                    _rome.Location.Coordinate
+                });
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id);
+
+            // Assert
+            var codes = result.Data!.VisitedCountries.Select(c => c.IsoCode).ToList();
+            await Assert.That(codes).Contains("PL");
+            await Assert.That(codes).Contains("IT");
+            await Assert.That(codes).DoesNotContain("AT");
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_ShouldSimplifyRouteAndEncodeValidPolyline()
+        {
+            // Arrange
+            var user = await AddUserAsync();
+            var trip = await AddTripAsync(user, Utc(2025, 5, 1));
+
+            await AddSegmentAsync(
+                trip,
+                orderIndex: 0,
+                origin: _krakow,
+                destination: _warsaw,
+                route: new[]
+                {
+                    new Coordinate(10.0000, 50.0000),
+                    new Coordinate(10.1000, 50.0001),
+                    new Coordinate(10.2000, 50.0000)
+                });
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id);
+
+            // Assert
+            var encoded = result.Data!.Trips.Single().Segments.Single().EncodedPolyline;
+            var decoded = DecodePolyline(encoded);
+
+            await Assert.That(decoded.Count).IsEqualTo(2);
+            await Assert.That(decoded[0]).IsEqualTo(Point(50.0000, 10.0000));
+            await Assert.That(decoded[1]).IsEqualTo(Point(50.0000, 10.2000));
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_WhenCountryVisitedAcrossMultipleTrips_ShouldCalculateStatsAndDatesProperly()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var firstTrip = await AddTripAsync(user, Utc(2023, 4, 10), "Wiosna 2023", endDate: null);
+            var secondTrip = await AddTripAsync(user, Utc(2025, 8, 1), "Lato 2025", endDate: Utc(2025, 8, 15));
+
+            var plRoute1 = new[] { _krakow.Location.Coordinate, _warsaw.Location.Coordinate };
+            var plRoute2 = new[] { _warsaw.Location.Coordinate, _krakow.Location.Coordinate };
+
+            await AddSegmentAsync(firstTrip, 0, origin: _krakow, destination: _warsaw, route: plRoute1);
+            await AddSegmentAsync(firstTrip, 1, origin: _warsaw, destination: _krakow, route: plRoute2);
+            await AddSegmentAsync(secondTrip, 0, origin: _krakow, destination: _warsaw, route: plRoute1);
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id);
+
+            // Assert
+            var poland = result.Data!.VisitedCountries.Single();
+            await Assert.That(poland.IsoCode).IsEqualTo("PL");
+            await Assert.That(poland.TripCount).IsEqualTo(2);
+            await Assert.That(poland.FirstVisitedAt).IsEqualTo(Utc(2023, 4, 10));
+            await Assert.That(poland.LastVisitedAt).IsEqualTo(Utc(2025, 8, 15));
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_WhenUserHasNoTrips_ShouldReturnEmptyCollectionsAndNullBounds()
+        {
+            // Arrange
+            var user = await AddUserAsync();
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id);
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
+            await Assert.That(result.Data!.VisitedCountries).IsEmpty();
+            await Assert.That(result.Data.Trips).IsEmpty();
+            await Assert.That(result.Data.Places).IsEmpty();
+            await Assert.That(result.Data.Bounds).IsNull();
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_ShouldFilterByYearAndExcludeSoftDeletedEntities()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var trip2024 = await AddTripAsync(user, Utc(2024, 5, 1), "2024");
+            var active2025 = await AddTripAsync(user, Utc(2025, 5, 1), "Active 2025");
+            var deleted2025 = await AddTripAsync(user, Utc(2025, 6, 1), "Deleted 2025");
+
+            await AddSegmentAsync(trip2024, 0, origin: _rome, destination: _rome, route: new[] { _rome.Location.Coordinate, _rome.Location.Coordinate });
+            await AddSegmentAsync(active2025, 0, origin: _krakow, destination: _warsaw, route: new[] { _krakow.Location.Coordinate, _warsaw.Location.Coordinate });
+            await AddSegmentAsync(deleted2025, 0, origin: _rome, destination: _rome, route: new[] { _rome.Location.Coordinate, _rome.Location.Coordinate });
+
+            _context.Remove(deleted2025);
+            await _context.SaveChangesAsync();
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id, year: 2025);
+
+            // Assert
+            await Assert.That(result.Data!.Trips.Single().TripId).IsEqualTo(active2025.Id);
+            await Assert.That(result.Data.VisitedCountries.Single().IsoCode).IsEqualTo("PL");
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_ShouldEnforceProfilePrivacy()
+        {
+            // Arrange
+            var requester = await AddUserAsync(isPublic: false);
+            var privateTarget = await AddUserAsync(isPublic: false);
+            var publicTarget = await AddUserAsync(isPublic: true);
+
+            var privateTrip = await AddTripAsync(privateTarget, Utc(2025, 1, 1));
+            var publicTrip = await AddTripAsync(publicTarget, Utc(2025, 2, 1));
+            await AddSegmentAsync(privateTrip, 0);
+            await AddSegmentAsync(publicTrip, 0);
+
+            // Act
+            var ownerResult = await _sut.GetTravelMapAsync(privateTarget.Id, privateTarget.Id);
+            var publicResult = await _sut.GetTravelMapAsync(requester.Id, publicTarget.Id);
+            var forbiddenResult = await _sut.GetTravelMapAsync(requester.Id, privateTarget.Id);
+
+            // Assert
+            await Assert.That(ownerResult.IsSuccess).IsTrue();
+            await Assert.That(ownerResult.Data!.Trips.Single().TripId).IsEqualTo(privateTrip.Id);
+
+            await Assert.That(publicResult.IsSuccess).IsTrue();
+            await Assert.That(publicResult.Data!.Trips.Single().TripId).IsEqualTo(publicTrip.Id);
+
+            await Assert.That(forbiddenResult.IsSuccess).IsFalse();
+            await Assert.That(forbiddenResult.StatusCode).IsEqualTo(StatusCodes.Status404NotFound);
+            await Assert.That(forbiddenResult.ErrorCode).IsEqualTo(ErrorCodes.NotFound);
+        }
+
+        private static List<GeoCoordinate> DecodePolyline(string encoded)
+        {
+            var points = new List<GeoCoordinate>();
+            int index = 0, lat = 0, lng = 0;
+
+            while (index < encoded.Length)
+            {
+                lat += DecodeNextValue(encoded, ref index);
+                lng += DecodeNextValue(encoded, ref index);
+                points.Add(new GeoCoordinate
+                {
+                    Latitude = Math.Round(lat / 1e5, 5),
+                    Longitude = Math.Round(lng / 1e5, 5)
+                });
+            }
+
+            return points;
+        }
+
+        private static int DecodeNextValue(string encoded, ref int index)
+        {
+            int result = 0, shift = 0, b;
+            do
+            {
+                b = encoded[index++] - 63;
+                result |= (b & 0x1f) << shift;
+                shift += 5;
+            } while (b >= 0x20);
+
+            return (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+        }
+
+        [Test]
+        public async Task GetTravelMapAsync_WhenRouteIsFallbackStraightLine_ShouldNotIncludeTransitCountries()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var austria = CreateCountry("Austria", "AT");
+            austria.Boundary = CreateCountryBoundary(15.0, 47.0, 17.0, 48.0);
+            _context.Countries.Add(austria);
+            await _context.SaveChangesAsync();
+
+            var user = await AddUserAsync();
+            var trip = await AddTripAsync(user, Utc(2025, 6, 1), "Pociąg / fallback do Rzymu");
+
+            await AddSegmentAsync(
+                trip,
+                orderIndex: 0,
+                transportType: TransportTypeEnum.Train,
+                isFallbackRoute: true,
+                origin: _krakow,
+                destination: _rome,
+                route: new[]
+                {
+                    _krakow.Location.Coordinate,
+                    new Coordinate(16.00, 47.50),
+                    _rome.Location.Coordinate
+                });
+
+            // Act
+            var result = await _sut.GetTravelMapAsync(user.Id);
+
+            // Assert
+            var codes = result.Data!.VisitedCountries.Select(c => c.IsoCode).ToList();
+            await Assert.That(codes).Contains("PL");
+            await Assert.That(codes).Contains("IT");
+            await Assert.That(codes).DoesNotContain("AT");
         }
         #endregion
     }

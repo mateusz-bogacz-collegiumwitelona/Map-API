@@ -144,8 +144,7 @@ namespace Services.Services
         }
 
         private Task<PlaceSearchResponse?> FindByOsmIdAsync(long osmId)
-        {
-            return _context.Places
+            => _context.Places
                 .AsNoTracking()
                 .Where(p => p.OsmId == osmId)
                 .Select(p => new PlaceSearchResponse
@@ -158,7 +157,6 @@ namespace Services.Services
                     Longitude = p.Location.X
                 })
                 .FirstOrDefaultAsync(_ct);
-        }
 
         private async Task<(Guid Id, string Name, string Code)?> ResolveCountryAsync(string countryCode, Point location)
         {
