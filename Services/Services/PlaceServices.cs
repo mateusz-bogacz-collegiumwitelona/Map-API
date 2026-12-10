@@ -87,7 +87,7 @@ namespace Services.Services
 
                 return Result<PlaceSearchResponse>.Failure(
                     message: $"Country '{command.CountryCode}' was not found.",
-                    errorCode: ErrorCodes.TripPointInvalid,
+                    errorCode: ErrorCodes.PlaceCountryNotFound,
                     statusCode: StatusCodes.Status400BadRequest);
             }
 

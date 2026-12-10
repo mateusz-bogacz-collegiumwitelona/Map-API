@@ -324,7 +324,7 @@ namespace Tests.Services
             // Assert
             await Assert.That(result.IsSuccess).IsFalse();
             await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status400BadRequest);
-            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.TripPointInvalid);
+            await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.PlaceCountryNotFound);
         }
 
         [Test]

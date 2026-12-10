@@ -56,7 +56,7 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.OsmId)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
 
         [Test]
@@ -70,7 +70,7 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.Name)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
 
         [Test]
@@ -84,7 +84,7 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.Name)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
 
         [Test]
@@ -102,9 +102,9 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.Latitude)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
             result.ShouldHaveValidationErrorFor(x => x.Longitude)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
 
         [Test]
@@ -120,7 +120,7 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.Latitude)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
 
         [Test]
@@ -136,7 +136,7 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.Longitude)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
 
         [Test]
@@ -154,7 +154,7 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor("Coordinates")
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
 
         [Test]
@@ -188,7 +188,7 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.CountryCode)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
 
         [Test]
@@ -202,7 +202,7 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.OsmId)
-                .WithErrorCode(ErrorCodes.TripPointInvalid);
+                .WithErrorCode(ErrorCodes.PlaceResolveInvalid);
         }
     }
 }
