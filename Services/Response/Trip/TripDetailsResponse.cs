@@ -1,6 +1,4 @@
-﻿using Domain.Enum;
-
-namespace Services.Response.Trip
+﻿namespace Services.Response.Trip
 {
     public sealed record TripDetailsResponse
     {

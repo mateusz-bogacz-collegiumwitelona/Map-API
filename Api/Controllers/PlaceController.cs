@@ -1,12 +1,12 @@
-﻿using Api.Controllers.Base;
+﻿using Api.Configuration;
+using Api.Controllers.Base;
+using Api.Mappers;
 using Api.Request.Place;
 using Domain.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Services.Interfaces;
 using Services.Response.Place;
-using Api.Mappers;
-using Api.Configuration;
 
 namespace Api.Controllers
 {

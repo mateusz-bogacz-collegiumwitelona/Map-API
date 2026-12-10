@@ -1,6 +1,4 @@
-﻿using Domain.Enum;
-
-namespace Api.Request.Trip
+﻿namespace Api.Request.Trip
 {
     public sealed record UpsertTripRequest
     {
