@@ -30,5 +30,13 @@ namespace Api.Validators.Rule
             => ruleBuilder
                 .InclusiveBetween(TripConst.MinRouteDistanceKm, TripConst.MaxRouteDistanceKm)
                 .WithErrorCode(ErrorCodes.DistanceInvalid);
+
+        public static IRuleBuilderOptions<T, int?> ApplyFilterYearRules<T>(this IRuleBuilder<T, int?> ruleBuilder)
+            => ruleBuilder
+                .Must(year => !year.HasValue ||
+                    (year.Value >= TripConst.MinFilterYear &&
+                     year.Value <= DateTime.UtcNow.Year + TripConst.MaxFilterYearsAhead))
+                .WithErrorCode(ErrorCodes.YearInvalid)
+                .WithMessage(_ => $"Year must be between {TripConst.MinFilterYear} and {DateTime.UtcNow.Year + TripConst.MaxFilterYearsAhead}.");
     }
 }
