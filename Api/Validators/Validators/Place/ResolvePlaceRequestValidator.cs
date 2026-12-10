@@ -9,7 +9,12 @@ namespace Api.Validators.Validators.Place
         public ResolvePlaceRequestValidator()
         {
             RuleFor(x => x.OsmId)
-                .GreaterThan(0)
+                .Cascade(CascadeMode.Stop)
+                .NotEmpty()
+                .WithErrorCode(ErrorCodes.TripPointInvalid)
+                .MaximumLength(32)
+                .WithErrorCode(ErrorCodes.TripPointInvalid)
+                .Matches(@"^[NWRnwr]:[1-9]\d*$")
                 .WithErrorCode(ErrorCodes.TripPointInvalid);
 
             RuleFor(x => x.Name)

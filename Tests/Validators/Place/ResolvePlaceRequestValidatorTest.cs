@@ -12,7 +12,7 @@ namespace Tests.Validators.Place
         private static ResolvePlaceRequest CreateValidRequest()
             => new()
             {
-                OsmId = 240109189L,
+                OsmId = "N:240109189",
                 Name = "Zakopane",
                 Latitude = 49.2992,
                 Longitude = 19.9496,
@@ -20,10 +20,14 @@ namespace Tests.Validators.Place
             };
 
         [Test]
-        public async Task Validate_WhenRequestIsValid_ShouldHaveNoValidationErrors()
+        [Arguments("N:240109189")]
+        [Arguments("W:12345")]
+        [Arguments("R:987654")]
+        [Arguments("n:42")]
+        public async Task Validate_WhenRequestIsValid_ShouldHaveNoValidationErrors(string osmId)
         {
             // Arrange
-            var request = CreateValidRequest();
+            var request = CreateValidRequest() with { OsmId = osmId };
 
             // Act
             var result = await _validator.TestValidateAsync(request);
@@ -33,9 +37,16 @@ namespace Tests.Validators.Place
         }
 
         [Test]
-        [Arguments(0L)]
-        [Arguments(-1L)]
-        public async Task Validate_WhenOsmIdIsNotPositive_ShouldHaveValidationError(long osmId)
+        [Arguments("")]
+        [Arguments("   ")]
+        [Arguments("240109189")]
+        [Arguments("X:123")]
+        [Arguments("N:0")]
+        [Arguments("N:0123")]
+        [Arguments("N:-5")]
+        [Arguments("N:abc")]
+        [Arguments("N:")]
+        public async Task Validate_WhenOsmIdIsInvalid_ShouldHaveValidationError(string osmId)
         {
             // Arrange
             var request = CreateValidRequest() with { OsmId = osmId };
@@ -149,7 +160,7 @@ namespace Tests.Validators.Place
         [Test]
         public async Task Validate_WhenOnlyOneCoordinateIsZero_ShouldBeValid()
         {
-            // Arrange — np. równik (0, 20) lub południk zerowy (51.5, 0)
+            // Arrange
             var equatorRequest = CreateValidRequest() with { Latitude = 0d, Longitude = 20d };
             var primeMeridianRequest = CreateValidRequest() with { Latitude = 51.5d, Longitude = 0d };
 
@@ -177,6 +188,20 @@ namespace Tests.Validators.Place
 
             // Assert
             result.ShouldHaveValidationErrorFor(x => x.CountryCode)
+                .WithErrorCode(ErrorCodes.TripPointInvalid);
+        }
+
+        [Test]
+        public async Task Validate_WhenOsmIdExceedsMaxLength_ShouldHaveValidationError()
+        {
+            // Arrange 
+            var request = CreateValidRequest() with { OsmId = "N:" + new string('1', 31) };
+
+            // Act
+            var result = await _validator.TestValidateAsync(request);
+
+            // Assert
+            result.ShouldHaveValidationErrorFor(x => x.OsmId)
                 .WithErrorCode(ErrorCodes.TripPointInvalid);
         }
     }

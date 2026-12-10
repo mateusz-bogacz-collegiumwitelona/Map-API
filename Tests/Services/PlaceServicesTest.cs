@@ -1,6 +1,4 @@
-﻿using Api.Request.Place;
-using Api.Validators.Validators.Place;
-using Domain.Const;
+﻿using Domain.Const;
 using Domain.Models;
 using Infrastructure;
 using Infrastructure.Interceptors;
@@ -152,7 +150,7 @@ namespace Tests.Services
         }
 
         private static ResolvePlaceCommand CreateResolveCommand(
-            long osmId = 123456789L,
+            string osmId = "N:123456789",
             string name = "Zakopane",
             string countryCode = "PL",
             double longitude = 19.9496,
@@ -195,7 +193,7 @@ namespace Tests.Services
                 Name = "Kraków prywatne",
                 CountryId = _poland.Id,
                 IsCatalogPlace = false,
-                OsmId = 987654321L,
+                OsmId = "N:987654321",
                 Location = new Point(19.95, 50.07) { SRID = GeoConst.SRID }
             };
 
@@ -222,7 +220,7 @@ namespace Tests.Services
         {
             // Arrange
             var command = CreateResolveCommand(
-                osmId: 240109189L,
+                osmId: "N:240109189",
                 name: "Zakopane",
                 countryCode: "PL",
                 longitude: 19.9496,
@@ -245,7 +243,7 @@ namespace Tests.Services
                 .SingleAsync(p => p.Id == result.Data.Id);
 
             await Assert.That(stored.IsCatalogPlace).IsFalse();
-            await Assert.That(stored.OsmId).IsEqualTo(240109189L);
+            await Assert.That(stored.OsmId).IsEqualTo("N:240109189");
             await Assert.That(stored.CountryId).IsEqualTo(_poland.Id);
         }
 
@@ -253,10 +251,10 @@ namespace Tests.Services
         public async Task ResolvePlaceAsync_WhenOsmIdAlreadyExists_ShouldBeIdempotentAndReturn200WithoutDuplicates()
         {
             // Arrange
-            var firstCommand = CreateResolveCommand(osmId: 555666777L, name: "Gdańsk");
+            var firstCommand = CreateResolveCommand(osmId: "N:555666777", name: "Gdańsk");
             var firstResult = await _sut.ResolvePlaceAsync(firstCommand);
 
-            var secondCommand = CreateResolveCommand(osmId: 555666777L, name: "Danzig");
+            var secondCommand = CreateResolveCommand(osmId: "N:555666777", name: "Danzig");
 
             // Act
             var secondResult = await _sut.ResolvePlaceAsync(secondCommand);
@@ -267,8 +265,25 @@ namespace Tests.Services
             await Assert.That(secondResult.Data!.Id).IsEqualTo(firstResult.Data!.Id);
             await Assert.That(secondResult.Data.Name).IsEqualTo("Gdańsk");
 
-            var count = await _context.Places.CountAsync(p => p.OsmId == 555666777L);
+            var count = await _context.Places.CountAsync(p => p.OsmId == "N:555666777");
             await Assert.That(count).IsEqualTo(1);
+        }
+
+        [Test]
+        public async Task ResolvePlaceAsync_WhenDifferentOsmTypesShareNumericId_ShouldCreateDistinctPlaces()
+        {
+            // Arrange
+            var nodeCommand = CreateResolveCommand(osmId: "N:123", name: "Node Place");
+            var wayCommand = CreateResolveCommand(osmId: "W:123", name: "Way Place");
+
+            // Act
+            var nodeResult = await _sut.ResolvePlaceAsync(nodeCommand);
+            var wayResult = await _sut.ResolvePlaceAsync(wayCommand);
+
+            // Assert
+            await Assert.That(nodeResult.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(wayResult.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(nodeResult.Data!.Id).IsNotEqualTo(wayResult.Data!.Id);
         }
 
         [Test]
@@ -276,7 +291,7 @@ namespace Tests.Services
         {
             // Arrange 
             var command = CreateResolveCommand(
-                osmId: 888999000L,
+                osmId: "W:888999000",
                 name: "Colosseo",
                 countryCode: "XX",
                 longitude: 12.4922,
@@ -297,7 +312,7 @@ namespace Tests.Services
         {
             // Arrange 
             var command = CreateResolveCommand(
-                osmId: 111222333L,
+                osmId: "R:111222333",
                 name: "Atlantis",
                 countryCode: "ZZ",
                 longitude: -30.0,
@@ -311,43 +326,66 @@ namespace Tests.Services
             await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status400BadRequest);
             await Assert.That(result.ErrorCode).IsEqualTo(ErrorCodes.TripPointInvalid);
         }
-        #endregion
 
-        #region Validator
         [Test]
-        public async Task ResolvePlaceRequestValidator_WhenCoordinatesAreZeroZeroOrMissing_ShouldFailValidation()
+        public async Task ResolvePlaceAsync_WhenCountryCodeMatches_ShouldPreferCountryCodeOverBoundary()
         {
-            // Arrange
-            var validator = new ResolvePlaceRequestValidator();
-
-            var zeroZeroRequest = new ResolvePlaceRequest
-            {
-                OsmId = 12345,
-                Name = "Null Island",
-                Latitude = 0,
-                Longitude = 0,
-                CountryCode = "PL"
-            };
-
-            var missingCoordsRequest = new ResolvePlaceRequest
-            {
-                OsmId = 12345,
-                Name = "Missing Coords",
-                Latitude = null,
-                Longitude = null,
-                CountryCode = "PL"
-            };
+            // Arrange 
+            var command = CreateResolveCommand(
+                osmId: "N:777888999",
+                name: "Hel Peninsula",
+                countryCode: "PL",
+                longitude: 18.8013,
+                latitude: 55.6081);
 
             // Act
-            var zeroZeroResult = await validator.ValidateAsync(zeroZeroRequest);
-            var missingResult = await validator.ValidateAsync(missingCoordsRequest);
+            var result = await _sut.ResolvePlaceAsync(command);
 
             // Assert
-            await Assert.That(zeroZeroResult.IsValid).IsFalse();
-            await Assert.That(zeroZeroResult.Errors.Any(e => e.ErrorCode == ErrorCodes.TripPointInvalid)).IsTrue();
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+            await Assert.That(result.Data!.CountryCode).IsEqualTo("PL");
+            await Assert.That(result.Data.CountryName).IsEqualTo("Poland");
+        }
 
-            await Assert.That(missingResult.IsValid).IsFalse();
-            await Assert.That(missingResult.Errors.Count).IsEqualTo(2);
+        [Test]
+        public async Task ResolvePlaceAsync_WhenCalledConcurrentlyWithSameOsmId_ShouldHandleUniqueConstraintAndReturnSinglePlace()
+        {
+            // Arrange
+            var schemaConnectionString = $"{_connectionString};SearchPath={_currentSchema},public";
+
+            var secondDbOptions = new DbContextOptionsBuilder<AppDbContext>()
+                .UseNpgsql(schemaConnectionString, options => options.UseNetTopologySuite())
+                .AddInterceptors(new SoftDeleteInterceptor())
+                .Options;
+
+            await using var secondContext = new AppDbContext(secondDbOptions);
+
+            var secondService = new PlaceServices(
+                secondContext,
+                new LoggerFactory().CreateLogger<PlaceServices>(),
+                new FakeCancellationTokenAccessor());
+
+            var command = CreateResolveCommand(
+                osmId: "N:444555666",
+                name: "Sopot",
+                countryCode: "PL",
+                longitude: 18.5601,
+                latitude: 54.4418);
+
+            // Act
+            var results = await Task.WhenAll(
+                _sut.ResolvePlaceAsync(command),
+                secondService.ResolvePlaceAsync(command));
+
+            // Assert
+            await Assert.That(results.All(r => r.IsSuccess)).IsTrue();
+            await Assert.That(results.Count(r => r.StatusCode == StatusCodes.Status201Created)).IsEqualTo(1);
+            await Assert.That(results.Count(r => r.StatusCode == StatusCodes.Status200OK)).IsEqualTo(1);
+            await Assert.That(results[0].Data!.Id).IsEqualTo(results[1].Data!.Id);
+
+            var storedCount = await _context.Places.CountAsync(p => p.OsmId == "N:444555666");
+            await Assert.That(storedCount).IsEqualTo(1);
         }
         #endregion
     }

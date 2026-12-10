@@ -2239,7 +2239,7 @@ namespace Tests.Services
                 Name = "Zakopane",
                 CountryId = _poland.Id,
                 IsCatalogPlace = false,
-                OsmId = 240109189L,
+                OsmId = "N:240109189",
                 Location = new Point(19.9496, 49.2992) { SRID = GeoConst.SRID }
             };
 
@@ -2268,6 +2268,54 @@ namespace Tests.Services
             await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
             await Assert.That(result.Data!.Segments.Single().Origin.PlaceId).IsEqualTo(nonCatalogOrigin.Id);
             await Assert.That(result.Data.Segments.Single().Origin.Name).IsEqualTo("Zakopane");
+        }
+
+        [Test]
+        public async Task CreateTripAsync_WhenPlacesAreNonCatalogResolvedPlaces_ShouldPersistTripAndCountVisitedCountries()
+        {
+            // Arrange
+            await SetDistinctCountryBoundariesAsync();
+
+            var user = await AddUserAsync();
+            var nonCatalogOrigin = new Place
+            {
+                Name = "Zakopane",
+                CountryId = _poland.Id,
+                IsCatalogPlace = false,
+                OsmId = "N:240109189",
+                Location = new Point(19.9496, 49.2992) { SRID = GeoConst.SRID }
+            };
+
+            _context.Places.Add(nonCatalogOrigin);
+            await _context.SaveChangesAsync();
+
+            var service = CreateManagementService();
+            var command = CreateUpsertTripCommand(
+                "Wyjazd z nie-katalogowego miejsca",
+                null,
+                Utc(2025, 7, 1),
+                null,
+                new[]
+                {
+                    CreateTripSegment(
+                        new TripPointCommand { PlaceId = nonCatalogOrigin.Id },
+                        new TripPointCommand { PlaceId = _rome.Id },
+                        TransportTypeEnum.Plane)
+                });
+
+            // Act
+            var result = await service.CreateTripAsync(user.Id, command);
+
+            // Assert
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status201Created);
+
+            var segment = result.Data!.Segments.Single();
+            await Assert.That(segment.Origin.PlaceId).IsEqualTo(nonCatalogOrigin.Id);
+            await Assert.That(segment.Origin.Name).IsEqualTo("Zakopane");
+
+            var visitedCountries = await service.GetVisitedCountriesAsync(user.Id);
+            await Assert.That(visitedCountries.Data!.Select(c => c.CountryCode).SequenceEqual(new[] { "IT", "PL" })).IsTrue();
         }
         #endregion
 
