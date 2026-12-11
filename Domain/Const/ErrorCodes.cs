@@ -78,5 +78,9 @@
         public const string BanDurationNotAllowed = "BAN_008";
         public const string UserNotBanned = "BAN_009";
         #endregion
+
+        #region Health
+        public const string DatabaseIsDown = "HEALTH_001";
+        #endregion
     }
 }
