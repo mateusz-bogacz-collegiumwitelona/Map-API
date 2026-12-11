@@ -80,7 +80,7 @@
         #endregion
 
         #region Health
-        public const string DatabaseIsDown = "HEALT_01";
+        public const string DatabaseIsDown = "HEALTH_001";
         #endregion
     }
 }
