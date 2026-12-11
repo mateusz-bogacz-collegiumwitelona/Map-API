@@ -44,6 +44,7 @@ namespace Services
             services.AddScoped<IUserServices, UserServices>();
             services.AddScoped<IAccountServices, AccountServices>();
             services.AddScoped<IAdminServices, AdminServices>();
+            services.AddScoped<IHealthService, HealthService>();
 
             services.AddOptions<AdminPanelOptions>()
                 .Bind(configuration.GetSection(AdminPanelOptions.SectionName))
