@@ -54,6 +54,7 @@ namespace Services
             services.AddScoped<ITripServices, TripServices>();
             services.AddScoped<IPlaceServices, PlaceServices>();
             services.AddScoped<IBanServices, BanServices>();
+            services.AddScoped<IAnalyticsServices, AnalyticsServices>();
             return services;
         }
     }
