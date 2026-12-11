@@ -82,6 +82,16 @@ namespace Infrastructure.Seeders
                 string adminPassword = _configuration["SEED_ADMIN_PASSWORD"]
                     ?? throw new InvalidDataException("SEED_ADMIN_PASSWORD is not set in the configuration.");
 
+                string publicUserEmail = _configuration["SEED_PUBLIC_USER_EMAIL"]
+                    ?? throw new InvalidDataException("SEED_PUBLIC_USER_EMAIL is not set in the configuration.");
+                string publicUserPassword = _configuration["SEED_PUBLIC_USER_PASSWORD"]
+                    ?? throw new InvalidDataException("SEED_PUBLIC_USER_PASSWORD is not set in the configuration.");
+                
+                string privateUserEmail = _configuration["SEED_PRIVATE_USER_EMAIL"]
+                    ?? throw new InvalidDataException("SEED_PRIVATE_USER_EMAIL is not set in the configuration.");
+                string privateUserPassword = _configuration["SEED_PRIVATE_USER_PASSWORD"]
+                    ?? throw new InvalidDataException("SEED_PRIVATE_USER_PASSWORD is not set in the configuration.");
+
                 // admin
                 await CreateUserAsync(
                     email: adminEmail,
@@ -95,8 +105,8 @@ namespace Infrastructure.Seeders
 
                 // public
                 await CreateUserAsync(
-                    email: "public@example.pl",
-                    password: "Public123!",
+                    email: publicUserEmail,
+                    password: publicUserPassword,
                     role: RolesConst.User,
                     firstName: "Adam",
                     lastName: "Kowalki",
@@ -106,8 +116,8 @@ namespace Infrastructure.Seeders
 
                 // private
                 await CreateUserAsync(
-                    email: "private@example.pl",
-                    password: "Private123!",
+                    email: privateUserEmail,
+                    password: privateUserPassword,
                     role: RolesConst.User,
                     firstName: "Jan",
                     lastName: "Urban",
@@ -115,11 +125,13 @@ namespace Infrastructure.Seeders
                     isPublic: false
                 );
 
+                Random random = new Random();
+                
                 for (int i = 0; i < 3; i++)
                 {
                     await CreateUserAsync(
-                        email: $"Test{i}@example.pl",
-                        password: $"TestUser{i}!123",
+                        email: $"test{i}@example.pl",
+                        password: $"Test!{Random.Shared.NextInt64()}",
                         role: RolesConst.User,
                         firstName: $"Test{i}",
                         lastName: $"Test{i}",

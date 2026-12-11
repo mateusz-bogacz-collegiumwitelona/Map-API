@@ -9,12 +9,23 @@ namespace Email
     {
         public static IServiceCollection AddEmailServices(this IServiceCollection services, IConfiguration configuration)
         {
-            services.AddOptions<SmtpOptions>()
-                .Bind(configuration.GetSection(SmtpOptions.SectionName))
-                .Validate(SmtpOptionsValidation.IsValid, SmtpOptionsValidation.ErrorMessage)
+            var emailSection = configuration.GetSection(EmailOptions.SectionName);
+
+            services.AddOptions<EmailOptions>()
+                .Bind(emailSection)
+                .Validate(EmailOptionsValidation.IsValid, EmailOptionsValidation.ErrorMessage)
                 .ValidateOnStart();
 
-            services.AddScoped<IEmailService, EmailService>();
+            var provider = emailSection.GetValue<string>(nameof(EmailOptions.Provider)) ?? "Smtp";
+
+            if (provider.Equals("Brevo", StringComparison.OrdinalIgnoreCase))
+            {
+                services.AddHttpClient<IEmailService, BrevoEmailService>();
+            }
+            else
+            {
+                services.AddScoped<IEmailService, SmtpEmailService>();
+            }
 
             return services;
         }
