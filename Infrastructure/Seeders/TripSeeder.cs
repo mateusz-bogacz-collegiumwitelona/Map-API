@@ -3,6 +3,7 @@ using Domain.Enum;
 using Domain.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 
@@ -13,15 +14,18 @@ namespace Infrastructure.Seeders
         private readonly AppDbContext _context;
         private readonly UserManager<User> _userManager;
         private readonly ILogger<TripSeeder> _logger;
+        private readonly IConfiguration _configuration;
 
         public TripSeeder(
             AppDbContext context,
             UserManager<User> userManager,
-            ILogger<TripSeeder> logger)
+            ILogger<TripSeeder> logger,
+            IConfiguration configuration)
         {
             _context = context;
             _userManager = userManager;
             _logger = logger;
+            _configuration = configuration;
         }
 
         public async Task SeedTripsAsync()
@@ -32,7 +36,11 @@ namespace Infrastructure.Seeders
                 return;
             }
 
-            var places = await _context.Places.Include(p => p.Country).ToDictionaryAsync(p => p.Name);
+            var places = await _context.Places
+                .Where(p => p.IsCatalogPlace)
+                .Include(p => p.Country)
+                .ToDictionaryAsync(p => p.Name);
+
             var allPlacesList = places.Values.ToList();
 
             if (allPlacesList.Count < 2)
@@ -46,14 +54,19 @@ namespace Infrastructure.Seeders
             LineString CreateLine(Point p1, Point p2) =>
                 new LineString(new[] { p1.Coordinate, p2.Coordinate }) { SRID = GeoConst.SRID };
 
-            var publicUser = await _userManager.FindByEmailAsync("public@example.pl");
+            string adminEmail = _configuration["SEED_ADMIN_EMAIL"]
+                ?? throw new InvalidDataException("SEED_ADMIN_EMAIL is not set in the configuration.");
+            string publicUserEmail = _configuration["SEED_PUBLIC_USER_EMAIL"]
+                ?? throw new InvalidDataException("SEED_PUBLIC_USER_EMAIL is not set in the configuration.");
+
+            var publicUser = await _userManager.FindByEmailAsync(publicUserEmail);
             if (publicUser != null)
             {
                 await SeedCanonicalTripsForPublicUserAsync(publicUser, places, CreateLine);
             }
 
             var regularUsers = await _userManager.Users
-                .Where(u => u.Email != "admin@example.pl" && u.Email != "public@example.pl")
+                .Where(u => u.Email != adminEmail && u.Email != publicUserEmail)
                 .ToListAsync();
 
             var random = new Random(42);
@@ -66,7 +79,6 @@ namespace Infrastructure.Seeders
             await _context.SaveChangesAsync();
             _logger.LogInformation("Successfully seeded trips!");
         }
-
 
         private async Task SeedCanonicalTripsForPublicUserAsync(
             User user,
