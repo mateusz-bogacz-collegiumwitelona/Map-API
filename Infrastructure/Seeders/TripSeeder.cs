@@ -54,10 +54,11 @@ namespace Infrastructure.Seeders
             LineString CreateLine(Point p1, Point p2) =>
                 new LineString(new[] { p1.Coordinate, p2.Coordinate }) { SRID = GeoConst.SRID };
 
-            string adminEmail = _configuration["SEED_ADMIN_EMAIL"]
-                ?? throw new InvalidDataException("SEED_ADMIN_EMAIL is not set in the configuration.");
-            string publicUserEmail = _configuration["SEED_PUBLIC_USER_EMAIL"]
-                ?? throw new InvalidDataException("SEED_PUBLIC_USER_EMAIL is not set in the configuration.");
+            string? adminEmail = _configuration["SEED_ADMIN_EMAIL"];
+            if (string.IsNullOrWhiteSpace(adminEmail)) throw new InvalidDataException("SEED_ADMIN_EMAIL is not set in the configuration.");
+
+            string? publicUserEmail = _configuration["SEED_PUBLIC_USER_EMAIL"];
+            if (string.IsNullOrWhiteSpace(publicUserEmail)) throw new InvalidDataException("SEED_PUBLIC_USER_EMAIL is not set in the configuration.");
 
             var publicUser = await _userManager.FindByEmailAsync(publicUserEmail);
             if (publicUser != null)
