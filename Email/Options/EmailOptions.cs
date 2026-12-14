@@ -1,5 +1,4 @@
-﻿// Email/Options/EmailOptions.cs
-using System.Net.Mail;
+﻿using System.Net.Mail;
 
 namespace Email.Options
 {
