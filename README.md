@@ -49,6 +49,13 @@ dotnet ef migrations add <NazwaMigracji> --project Infrastructure --startup-proj
 
 **Uwaga**: Upewnij się, że kontenery (w tym baza postgis) są uruchomione, jeśli Twoje migracje wymagają połączenia z bazą podczas ich generowania.
 
+## Uruchamianie lintera
+Przed Pull Request trzeba włączyć linter żeby sprawdzić formatowanie. Lepiej to robić żeby pipeline przeszedł.
+```
+dotnet format Map-API.slnx --verify-no-changes --no-restore
+```
+Linter się wywalił ci błędy w ci/cd lub lokanie? Wykonaj auto naprawę `dotnet format Map-API.slnx --no-restore`   
+
 ## Przydatne linki
 
 Po poprawnym uruchomieniu środowiska (przy domyślnej konfiguracji portów z pliku .env), usługi będą dostępne pod poniższymi adresami:
@@ -57,3 +64,5 @@ Po poprawnym uruchomieniu środowiska (przy domyślnej konfiguracji portów z pl
 | ---------- | ---------------------------------------- | ------------------------------------------------------------------------ |
 | Swagger    | http://localhost:8080/swagger/index.html | Dokumentacja API i panel do testowania endpointów                        |
 | MailPit UI | http://localhost:8025/                   | Interfejs przeglądarkowy do podglądu przechwyconych e-maili systemowych. |
+
+  
