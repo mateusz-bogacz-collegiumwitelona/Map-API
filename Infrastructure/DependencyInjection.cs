@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using System.Reflection;
 
 namespace Infrastructure
 {
@@ -17,6 +18,11 @@ namespace Infrastructure
         {
             // database config
             var connectionString = configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connectionString) && Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider")
+            {
+                connectionString = "Host=localhost;Database=dummy;Username=dummy;Password=dummy";
+            }
+
             var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
             dataSourceBuilder.UseNetTopologySuite();
             var dataSource = dataSourceBuilder.Build();

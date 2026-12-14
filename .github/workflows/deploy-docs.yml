@@ -1,0 +1,72 @@
+name: Deploy API Documentation
+
+on:
+  push:
+    branches:
+      - 'main'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore Map-API.slnx
+
+      - name: Build & Generate OpenAPI JSON
+        run: dotnet build Map-API.slnx --no-restore --configuration Release -p:GenerateOpenApi=true
+
+      - name: Package Scalar UI
+        run: |
+          API_URL="${{ vars.API_BASE_URL || 'https://api.example.com' }}"
+          cat << EOF > ./docs-dist/index.html
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>Map API - Documentation</title>
+          </head>
+          <body>
+            <script
+              id="api-reference"
+              data-url="Api.json"
+              data-configuration='{"servers":[{"url":"$API_URL","description":"Production API"},{"url":"http://localhost:8080","description":"Local Docker"}]}'></script>
+            <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+          </body>
+          </html>
+          EOF
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './docs-dist'
+
+  deploy-docs:
+    needs: build-docs
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
