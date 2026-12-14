@@ -22,8 +22,14 @@ namespace Tests.Email
         {
             // Arrange
             var options = CreateValidSmtpOptions();
-            options.Smtp.Username = null;
-            options.Smtp.Password = null;
+            options = options with
+            {
+                Smtp = options.Smtp with
+                {
+                    Username = null,
+                    Password = null
+                }
+            };
 
             // Act
             var isValid = EmailOptionsValidation.IsValid(options);
@@ -39,7 +45,13 @@ namespace Tests.Email
         {
             // Arrange
             var options = CreateValidSmtpOptions();
-            options.Smtp.Host = host;
+            options = options with
+            {
+                Smtp = options.Smtp with
+                {
+                    Host = host
+                }
+            };
 
             // Act
             var isValid = EmailOptionsValidation.IsValid(options);
@@ -56,7 +68,13 @@ namespace Tests.Email
         {
             // Arrange
             var options = CreateValidSmtpOptions();
-            options.Smtp.Port = port;
+            options = options with
+            {
+                Smtp = options.Smtp with
+                {
+                    Port = port
+                }
+            };
 
             // Act
             var isValid = EmailOptionsValidation.IsValid(options);
@@ -72,7 +90,7 @@ namespace Tests.Email
         {
             // Arrange
             var options = CreateValidSmtpOptions();
-            options.FromAddress = fromAddress;
+            options = options with { FromAddress = fromAddress };
 
             // Act
             var isValid = EmailOptionsValidation.IsValid(options);
@@ -101,7 +119,7 @@ namespace Tests.Email
         {
             // Arrange
             var options = CreateValidBrevoOptions();
-            options.Brevo.ApiKey = apiKey;
+            options = options with { Brevo = options.Brevo with { ApiKey = apiKey } };
 
             // Act
             var isValid = EmailOptionsValidation.IsValid(options);
@@ -117,7 +135,7 @@ namespace Tests.Email
         {
             // Arrange
             var options = CreateValidBrevoOptions();
-            options.Brevo.BaseUrl = baseUrl;
+            options = options with { Brevo = options.Brevo with { BaseUrl = baseUrl } };
 
             // Act
             var isValid = EmailOptionsValidation.IsValid(options);
@@ -133,7 +151,7 @@ namespace Tests.Email
         {
             // Arrange
             var options = CreateValidSmtpOptions();
-            options.Provider = provider;
+            options = options with { Provider = provider };
 
             // Act
             var isValid = EmailOptionsValidation.IsValid(options);

@@ -4,11 +4,11 @@ using System.Text;
 
 namespace Email.Options
 {
-    public sealed class SmtpProviderOptions
+    public sealed record SmtpProviderOptions
     {
-        public string Host { get; set; } = null!;
-        public int Port { get; set; }
-        public string? Username { get; set; }
-        public string? Password { get; set; }
+        public string Host { get; init; } = string.Empty;
+        public int Port { get; init; }
+        public string? Username { get; init; }
+        public string? Password { get; init; }
     }
 }

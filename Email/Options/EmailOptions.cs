@@ -3,18 +3,18 @@ using System.Net.Mail;
 
 namespace Email.Options
 {
-    public sealed class EmailOptions
+    public sealed record EmailOptions
     {
         public const string SectionName = "Email";
 
         /// <summary>"Smtp" (Mailpit / dev) or "Brevo" (REST API / prod)</summary>
-        public string Provider { get; set; } = "Smtp";
-        public string FromAddress { get; set; } = null!;
-        public string FromName { get; set; } = null!;
-        public int TimeoutSeconds { get; set; } = 10;
+        public string Provider { get; init; } = "Smtp";
+        public string FromAddress { get; init; } = string.Empty;
+        public string FromName { get; init; } = string.Empty;
+        public int TimeoutSeconds { get; init; } = 10;
 
-        public SmtpProviderOptions Smtp { get; set; } = new();
-        public BrevoProviderOptions Brevo { get; set; } = new();
+        public SmtpProviderOptions Smtp { get; init; } = new();
+        public BrevoProviderOptions Brevo { get; init; } = new();
 
         public bool IsValid()
         {

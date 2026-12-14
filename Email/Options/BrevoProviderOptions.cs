@@ -1,8 +1,8 @@
 ﻿namespace Email.Options
 {
-    public sealed class BrevoProviderOptions
+    public sealed record BrevoProviderOptions
     {
-        public string ApiKey { get; set; } = null!;
-        public string BaseUrl { get; set; } = "https://api.brevo.com/v3/smtp/email";
+        public  string ApiKey { get; init; } = string.Empty;
+        public string BaseUrl { get; init; } = "https://api.brevo.com/v3/smtp/email";
     }
 }
