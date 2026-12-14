@@ -33,11 +33,6 @@ namespace Infrastructure.Seeders
 
         public async Task InitAsync()
         {
-            if (_environment.IsProduction())
-            {
-                _logger.LogInformation("Production environment detected. Skipping seeder.");
-                return;
-            }
             await _userSeeder.SeedAsync();
             await _countrySeeder.SeedCountriesAsync();
             await _placeSeeder.SeedPlacesAsync();
