@@ -77,20 +77,23 @@ namespace Infrastructure.Seeders
                     await SeedRoleAsync();
                 }
 
-                string adminEmail = _configuration["SEED_ADMIN_EMAIL"]
-                    ?? throw new InvalidDataException("SEED_ADMIN_EMAIL is not set in the configuration.");
-                string adminPassword = _configuration["SEED_ADMIN_PASSWORD"]
-                    ?? throw new InvalidDataException("SEED_ADMIN_PASSWORD is not set in the configuration.");
-
-                string publicUserEmail = _configuration["SEED_PUBLIC_USER_EMAIL"]
-                    ?? throw new InvalidDataException("SEED_PUBLIC_USER_EMAIL is not set in the configuration.");
-                string publicUserPassword = _configuration["SEED_PUBLIC_USER_PASSWORD"]
-                    ?? throw new InvalidDataException("SEED_PUBLIC_USER_PASSWORD is not set in the configuration.");
+                string? adminEmail = _configuration["SEED_ADMIN_EMAIL"];
+                if (string.IsNullOrWhiteSpace(adminEmail)) throw new InvalidDataException("SEED_ADMIN_EMAIL is not set in the configuration.");
                 
-                string privateUserEmail = _configuration["SEED_PRIVATE_USER_EMAIL"]
-                    ?? throw new InvalidDataException("SEED_PRIVATE_USER_EMAIL is not set in the configuration.");
-                string privateUserPassword = _configuration["SEED_PRIVATE_USER_PASSWORD"]
-                    ?? throw new InvalidDataException("SEED_PRIVATE_USER_PASSWORD is not set in the configuration.");
+                string? adminPassword = _configuration["SEED_ADMIN_PASSWORD"];
+                if (string.IsNullOrWhiteSpace(adminPassword)) throw new InvalidDataException("SEED_ADMIN_PASSWORD is not set in the configuration.");
+
+                string? publicUserEmail = _configuration["SEED_PUBLIC_USER_EMAIL"];
+                if (string.IsNullOrWhiteSpace(publicUserEmail)) throw new InvalidDataException("SEED_PUBLIC_USER_EMAIL is not set in the configuration.");
+
+                string? publicUserPassword = _configuration["SEED_PUBLIC_USER_PASSWORD"];
+                if (string.IsNullOrWhiteSpace(publicUserPassword)) throw new InvalidDataException("SEED_PUBLIC_USER_PASSWORD is not set in the configuration.");
+
+                string? privateUserEmail = _configuration["SEED_PRIVATE_USER_EMAIL"];
+                if (string.IsNullOrWhiteSpace(privateUserEmail)) throw new InvalidDataException("SEED_PRIVATE_USER_EMAIL is not set in the configuration.");
+
+                string? privateUserPassword = _configuration["SEED_PRIVATE_USER_PASSWORD"];
+                if (string.IsNullOrWhiteSpace(privateUserPassword)) throw new InvalidDataException("SEED_PRIVATE_USER_PASSWORD is not set in the configuration.");
 
                 // admin
                 await CreateUserAsync(
@@ -124,8 +127,6 @@ namespace Infrastructure.Seeders
                     bio: "Test private account",
                     isPublic: false
                 );
-
-                Random random = new Random();
                 
                 for (int i = 0; i < 3; i++)
                 {
