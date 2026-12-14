@@ -53,8 +53,8 @@ namespace Services.Services
                 statusCode: StatusCodes.Status200OK,
                 data: new HealthResponse
                 {
-                    Service="Database",
-                    Status="Healthy"
+                    Service = "Database",
+                    Status = "Healthy"
                 });
         }
 

@@ -1,3 +1,5 @@
+<!-- Tytuł PR-a musi mieć format: [#NUMER] Backend: Krótki opis -->
+
 ### Overview
 
 <!-- 2-4 zdania: co ten PR wprowadza/zmienia i dlaczego (kontekst, problem, cel). -->
@@ -38,3 +40,4 @@ None
 - [ ] Documentation / Swagger updated
 - [ ] Database migrations added (if applicable)
 - [ ] Self-review completed
+- [ ] Linter (`dotnet format`) passes without changes

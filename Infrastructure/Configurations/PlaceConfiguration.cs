@@ -29,7 +29,7 @@ namespace Infrastructure.Configurations
             builder.HasIndex(p => p.OsmId)
                 .IsUnique()
                 .HasFilter("\"OsmId\" IS NOT NULL");
-            
+
             builder.Property(p => p.OsmId)
                 .HasMaxLength(32);
         }
