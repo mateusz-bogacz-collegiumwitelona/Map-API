@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Services.Accessors.Interfaces;
 using Services.Helpers;
+using Services.Helpers.Models;
 using Services.Interfaces;
+using Services.Mappings;
+using Services.QueryExtension;
 using Services.Response.Analytics;
 
 namespace Services.Services
@@ -46,99 +49,73 @@ namespace Services.Services
 
             var readableUserId = authorization.Data;
 
-            var trips = ApplyYearFilter(
-                _context.Trips
-                    .AsNoTracking()
-                    .Where(t => t.UserId == readableUserId),
-                year);
+            var trips = _context.Trips
+                .AsNoTracking()
+                .Where(trip => trip.UserId == readableUserId)
+                .ApplyYearFilter(year);
 
-            var segments = ApplyYearFilter(
-                _context.TripSegments
-                    .AsNoTracking()
-                    .Where(s => s.Trip.UserId == readableUserId),
-                year);
+            var segments = _context.TripSegments
+                .AsNoTracking()
+                .Where(segment => segment.Trip.UserId == readableUserId)
+                .ApplyYearFilter(year);
 
             var now = DateTime.UtcNow;
 
             var summary = await _context.Users
                 .AsNoTracking()
-                .Where(u => u.Id == readableUserId)
-                .Select(_ => new
+                .Where(user => user.Id == readableUserId)
+                .Select(_ => new TravelAnalyticsSummary
                 {
-                    CompletedTrips = trips.Count(t => t.EndDate != null && t.EndDate <= now),
-                    TotalDistanceKm = segments.Sum(s => (decimal?)s.DistanceKm) ?? 0m,
+                    CompletedTrips = trips.Count(trip => trip.EndDate != null && trip.EndDate <= now),
+                    TotalDistanceKm = segments.Sum(segment => (decimal?)segment.DistanceKm) ?? 0m,
                     CarKm = segments
-                        .Where(s => s.TransportType == TransportTypeEnum.Car)
-                        .Sum(s => (decimal?)s.DistanceKm) ?? 0m,
+                        .Where(segment => segment.TransportType == TransportTypeEnum.Car)
+                        .Sum(segment => (decimal?)segment.DistanceKm) ?? 0m,
                     PlaneKm = segments
-                        .Where(s => s.TransportType == TransportTypeEnum.Plane)
-                        .Sum(s => (decimal?)s.DistanceKm) ?? 0m,
+                        .Where(segment => segment.TransportType == TransportTypeEnum.Plane)
+                        .Sum(segment => (decimal?)segment.DistanceKm) ?? 0m,
                     TrainKm = segments
-                        .Where(s => s.TransportType == TransportTypeEnum.Train)
-                        .Sum(s => (decimal?)s.DistanceKm) ?? 0m,
+                        .Where(segment => segment.TransportType == TransportTypeEnum.Train)
+                        .Sum(segment => (decimal?)segment.DistanceKm) ?? 0m,
                     OtherKm = segments
-                        .Where(s => s.TransportType == TransportTypeEnum.Other)
-                        .Sum(s => (decimal?)s.DistanceKm) ?? 0m
+                        .Where(segment => segment.TransportType == TransportTypeEnum.Other)
+                        .Sum(segment => (decimal?)segment.DistanceKm) ?? 0m
                 })
                 .SingleAsync(_ct);
 
-            var originPlaces = segments.Select(s => new VisitedPlaceProjection
+            var originPlaces = segments.Select(segment => new VisitedPlaceProjection
             {
-                PlaceId = s.OriginPlaceId,
-                Name = s.OriginPlace.Name,
-                CountryCode = s.OriginPlace.Country.Code,
-                Latitude = s.OriginPlace.Location.Y,
-                Longitude = s.OriginPlace.Location.X
+                PlaceId = segment.OriginPlaceId,
+                Name = segment.OriginPlace.Name,
+                CountryCode = segment.OriginPlace.Country.Code,
+                Latitude = segment.OriginPlace.Location.Y,
+                Longitude = segment.OriginPlace.Location.X
             });
 
-            var destinationPlaces = segments.Select(s => new VisitedPlaceProjection
+            var destinationPlaces = segments.Select(segment => new VisitedPlaceProjection
             {
-                PlaceId = s.DestinationPlaceId,
-                Name = s.DestinationPlace.Name,
-                CountryCode = s.DestinationPlace.Country.Code,
-                Latitude = s.DestinationPlace.Location.Y,
-                Longitude = s.DestinationPlace.Location.X
+                PlaceId = segment.DestinationPlaceId,
+                Name = segment.DestinationPlace.Name,
+                CountryCode = segment.DestinationPlace.Country.Code,
+                Latitude = segment.DestinationPlace.Location.Y,
+                Longitude = segment.DestinationPlace.Location.X
             });
 
             var uniquePlaces = await originPlaces
                 .Union(destinationPlaces)
-                .OrderBy(p => p.Name)
-                .ThenBy(p => p.PlaceId)
+                .OrderBy(place => place.Name)
+                .ThenBy(place => place.PlaceId)
                 .ToListAsync(_ct);
 
-            var originCountries = segments.Select(s => s.OriginPlace.Country.Code);
-            var destinationCountries = segments.Select(s => s.DestinationPlace.Country.Code);
+            var originCountries = segments.Select(segment => segment.OriginPlace.Country.Code);
+            var destinationCountries = segments.Select(segment => segment.DestinationPlace.Country.Code);
 
             var countryCodes = await originCountries
                 .Union(destinationCountries)
                 .OrderBy(code => code)
                 .ToListAsync(_ct);
 
-            var response = new TravelAnalyticsResponse
-            {
-                CompletedTrips = summary.CompletedTrips,
-                TotalDistanceKm = summary.TotalDistanceKm,
-                DistanceByTransport = new TransportDistanceResponse
-                {
-                    CarKm = summary.CarKm,
-                    PlaneKm = summary.PlaneKm,
-                    TrainKm = summary.TrainKm,
-                    OtherKm = summary.OtherKm
-                },
-                UniquePlaces = uniquePlaces
-                    .Select(place => new VisitedPlaceResponse
-                    {
-                        PlaceId = place.PlaceId,
-                        Name = place.Name,
-                        CountryCode = place.CountryCode,
-                        Latitude = place.Latitude,
-                        Longitude = place.Longitude
-                    })
-                    .ToList(),
-                UniquePlacesCount = uniquePlaces.Count,
-                VisitedCountryCodes = countryCodes,
-                VisitedCountriesCount = countryCodes.Count
-            };
+            var response = summary.ToResponse(uniquePlaces, countryCodes);
 
             _logger.LogInformation(
                 "Retrieved travel analytics for user ID: {UserId}, Year: {Year}",
@@ -149,50 +126,6 @@ namespace Services.Services
                 message: "Travel analytics retrieved successfully.",
                 statusCode: StatusCodes.Status200OK,
                 data: response);
-        }
-
-        private static IQueryable<Domain.Models.Trip> ApplyYearFilter(
-            IQueryable<Domain.Models.Trip> query,
-            int? year)
-        {
-            if (!year.HasValue)
-            {
-                return query;
-            }
-
-            var (from, to) = YearRange(year.Value);
-
-            return query.Where(t => t.StartDate >= from && t.StartDate < to);
-        }
-
-        private static IQueryable<Domain.Models.TripSegment> ApplyYearFilter(
-            IQueryable<Domain.Models.TripSegment> query,
-            int? year)
-        {
-            if (!year.HasValue)
-            {
-                return query;
-            }
-
-            var (from, to) = YearRange(year.Value);
-
-            return query.Where(s => s.Trip.StartDate >= from && s.Trip.StartDate < to);
-        }
-
-        private static (DateTime From, DateTime To) YearRange(int year)
-        {
-            var from = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-
-            return (from, from.AddYears(1));
-        }
-
-        private sealed class VisitedPlaceProjection
-        {
-            public Guid PlaceId { get; set; }
-            public string Name { get; set; } = null!;
-            public string CountryCode { get; set; } = null!;
-            public double Latitude { get; set; }
-            public double Longitude { get; set; }
         }
     }
 }

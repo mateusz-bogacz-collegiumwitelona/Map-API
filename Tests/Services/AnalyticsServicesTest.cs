@@ -476,6 +476,43 @@ namespace Tests.Services
             await Assert.That(result.Data.UniquePlaces.Single().PlaceId).IsEqualTo(_krakow.Id);
             await Assert.That(result.Data.VisitedCountryCodes.Single()).IsEqualTo("PL");
         }
+
+        [Test]
+        public async Task GetTravelAnalyticsAsync_WhenPlacesShareName_ShouldKeepBothAndOrderDeterministically()
+        {
+            // Arrange
+            var user = await AddUserAsync();
+            var duplicate = CreatePlace("Kraków", _poland, 20.00, 51.00);
+
+            _context.Places.Add(duplicate);
+            await _context.SaveChangesAsync();
+
+            var trip = await AddTripAsync(user, Utc(2025, 1, 1));
+            await AddSegmentAsync(trip, 0, origin: _krakow, destination: duplicate);
+
+            // Act
+            var first = await _sut.GetTravelAnalyticsAsync(user.Id);
+            var second = await _sut.GetTravelAnalyticsAsync(user.Id);
+
+            // Assert
+            var places = first.Data!.UniquePlaces;
+            await Assert.That(first.Data.UniquePlacesCount).IsEqualTo(2);
+            await Assert.That(places.Select(place => place.PlaceId).Distinct().Count()).IsEqualTo(2);
+            await Assert.That(places.All(place => place.Name == "Kraków")).IsTrue();
+            await Assert.That(places.Any(place => place.PlaceId == _krakow.Id)).IsTrue();
+            await Assert.That(places.Any(place => place.PlaceId == duplicate.Id)).IsTrue();
+
+            var expectedOrder = await _context.Places
+                .Where(place => place.Id == _krakow.Id || place.Id == duplicate.Id)
+                .OrderBy(place => place.Name)
+                .ThenBy(place => place.Id)
+                .Select(place => place.Id)
+                .ToListAsync();
+
+            await Assert.That(places.Select(place => place.PlaceId).SequenceEqual(expectedOrder)).IsTrue();
+            await Assert.That(places.Select(place => place.PlaceId)
+                .SequenceEqual(second.Data!.UniquePlaces.Select(place => place.PlaceId))).IsTrue();
+        }
         #endregion
 
         #region Filtering
@@ -574,6 +611,35 @@ namespace Tests.Services
             // Assert
             await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
             await Assert.That(result.Data!.TotalDistanceKm).IsEqualTo(42m);
+        }
+
+        [Test]
+        public async Task GetTravelAnalyticsAsync_WhenTargetAndYearAreSet_ShouldCombinePrivacyAndYearFilter()
+        {
+            // Arrange
+            var requester = await AddUserAsync();
+            var target = await AddUserAsync(isPublic: true);
+
+            var target2024 = await AddTripAsync(target, Utc(2024, 5, 1), endDate: Utc(2024, 5, 2));
+            var target2025 = await AddTripAsync(target, Utc(2025, 5, 1), endDate: Utc(2025, 5, 2));
+            var requester2025 = await AddTripAsync(requester, Utc(2025, 6, 1), endDate: Utc(2025, 6, 2));
+
+            await AddSegmentAsync(target2024, 0, distanceKm: 10m);
+            await AddSegmentAsync(target2025, 0, TransportTypeEnum.Plane, 20m, _krakow, _rome);
+            await AddSegmentAsync(requester2025, 0, distanceKm: 30m, origin: _warsaw, destination: _warsaw);
+
+            // Act
+            var result = await _sut.GetTravelAnalyticsAsync(requester.Id, target.Id, year: 2025);
+
+            // Assert
+            await Assert.That(result.StatusCode).IsEqualTo(StatusCodes.Status200OK);
+
+            var analytics = result.Data!;
+            await Assert.That(analytics.CompletedTrips).IsEqualTo(1);
+            await Assert.That(analytics.TotalDistanceKm).IsEqualTo(20m);
+            await Assert.That(analytics.DistanceByTransport.PlaneKm).IsEqualTo(20m);
+            await Assert.That(analytics.UniquePlacesCount).IsEqualTo(2);
+            await Assert.That(analytics.VisitedCountryCodes.SequenceEqual(new[] { "IT", "PL" })).IsTrue();
         }
 
         [Test]
