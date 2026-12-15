@@ -36,8 +36,7 @@ jobs:
 
       - name: Package Scalar UI
         run: |
-          API_URL="${{ vars.API_BASE_URL || 'https://api.example.com' }}"
-          cat << EOF > ./docs-dist/index.html
+          cat << 'EOF' > ./docs-dist/index.html
           <!doctype html>
           <html lang="en">
           <head>
@@ -49,7 +48,7 @@ jobs:
             <script
               id="api-reference"
               data-url="Api.json"
-              data-configuration='{"servers":[{"url":"$API_URL","description":"Production API"},{"url":"http://localhost:8080","description":"Local Docker"}]}'></script>
+              data-configuration='{"hideTestRequestButton":true,"servers":[{"url":"http://localhost:8080","description":"Local Docker"}]}'></script>
             <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
           </body>
           </html>
