@@ -305,19 +305,19 @@ namespace Services.Services
                 );
             }
 
-           return await _context.UserReports
-                .AsNoTracking()
-                .ApplySorting(command.SortBy, command.SortDescending)
-                .Where(r => r.ReportedUserId == userId)
-                .Select(r => new UserReportListResponse
-                {
-                    Id = r.Id,
-                    Reason = r.Reason,
-                    Status = r.Status,
-                    CreatedAt = r.CreatedAt,
-                    ResolvedAt = r.ResolvedAt
-                })
-            .ToPagedResultAsync(command.PageNumber, command.PageSize, _logger, "UserReportList", _ct);
+            return await _context.UserReports
+                 .AsNoTracking()
+                 .ApplySorting(command.SortBy, command.SortDescending)
+                 .Where(r => r.ReportedUserId == userId)
+                 .Select(r => new UserReportListResponse
+                 {
+                     Id = r.Id,
+                     Reason = r.Reason,
+                     Status = r.Status,
+                     CreatedAt = r.CreatedAt,
+                     ResolvedAt = r.ResolvedAt
+                 })
+             .ToPagedResultAsync(command.PageNumber, command.PageSize, _logger, "UserReportList", _ct);
         }
     }
 }

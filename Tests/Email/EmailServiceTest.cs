@@ -1,3 +1,4 @@
+using Email;
 using Email.Options;
 using MailKit.Security;
 
@@ -12,10 +13,10 @@ namespace Tests.Email
         public async Task GetSecureSocketOptions_WhenCredentialsAreMissing_UsesTlsOnlyIfOffered(int port)
         {
             // Arrange
-            var options = CreateOptions(port, username: null);
+            var options = CreateSmtpOptions(port, username: null);
 
             // Act
-            var socketOptions = global::Email.EmailService.GetSecureSocketOptions(options);
+            var socketOptions = SmtpEmailService.GetSecureSocketOptions(options);
 
             // Assert
             await Assert.That(socketOptions).IsEqualTo(SecureSocketOptions.Auto);
@@ -27,10 +28,10 @@ namespace Tests.Email
         public async Task GetSecureSocketOptions_WhenCredentialsAreSet_RequiresStartTls(int port)
         {
             // Arrange
-            var options = CreateOptions(port, username: "user");
+            var options = CreateSmtpOptions(port, username: "user");
 
             // Act
-            var socketOptions = global::Email.EmailService.GetSecureSocketOptions(options);
+            var socketOptions = SmtpEmailService.GetSecureSocketOptions(options);
 
             // Assert
             await Assert.That(socketOptions).IsEqualTo(SecureSocketOptions.StartTls);
@@ -40,23 +41,21 @@ namespace Tests.Email
         public async Task GetSecureSocketOptions_WhenCredentialsAreSetOnPort465_UsesImplicitTls()
         {
             // Arrange
-            var options = CreateOptions(465, username: "user");
+            var options = CreateSmtpOptions(465, username: "user");
 
             // Act
-            var socketOptions = global::Email.EmailService.GetSecureSocketOptions(options);
+            var socketOptions = SmtpEmailService.GetSecureSocketOptions(options);
 
             // Assert
             await Assert.That(socketOptions).IsEqualTo(SecureSocketOptions.SslOnConnect);
         }
         #endregion
 
-        private static SmtpOptions CreateOptions(int port, string? username)
+        private static SmtpProviderOptions CreateSmtpOptions(int port, string? username)
             => new()
             {
                 Host = "smtp.example.com",
                 Port = port,
-                FromAddress = "no-reply@map.local",
-                FromName = "Map",
                 Username = username,
                 Password = username is null ? null : "secret"
             };

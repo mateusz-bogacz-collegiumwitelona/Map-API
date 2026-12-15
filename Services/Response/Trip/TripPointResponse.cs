@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace Services.Response.Trip
+﻿namespace Services.Response.Trip
 {
     public sealed record TripPointResponse
     {

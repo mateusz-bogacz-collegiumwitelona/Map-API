@@ -15,5 +15,6 @@ namespace Services.Interfaces
         Task<Result<TripDetailsResponse>> GetTripDetailsAsync(Guid currentUserId, Guid tripId);
         Task<Result> DeleteTripAsync(Guid userId, Guid tripId);
         Task<Result> UpdateSegmentRouteAsync(Guid userId, Guid segmentId, UpdateSegmentRouteCommand command);
+        Task<Result<TravelMapResponse>> GetTravelMapAsync(Guid currentUserId, Guid? targetUserId = null, int? year = null);
     }
 }

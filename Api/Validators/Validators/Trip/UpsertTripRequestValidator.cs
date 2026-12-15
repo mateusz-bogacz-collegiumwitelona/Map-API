@@ -1,8 +1,8 @@
 ﻿using Api.Request.Trip;
 using Api.Validators.Rule;
 using Domain.Const;
-using FluentValidation;
 using Domain.Enum;
+using FluentValidation;
 
 namespace Api.Validators.Validators.Trip
 {

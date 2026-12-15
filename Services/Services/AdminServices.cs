@@ -4,6 +4,7 @@ using Domain.Models;
 using Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -15,9 +16,8 @@ using Services.Helpers;
 using Services.Interfaces;
 using Services.Interfaces.Auth;
 using Services.Options;
-using Services.Response.Admin;
 using Services.QueryExtension;
-using Microsoft.AspNetCore.WebUtilities;
+using Services.Response.Admin;
 
 namespace Services.Services
 {

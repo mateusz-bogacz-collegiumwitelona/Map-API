@@ -11,6 +11,7 @@ namespace Api.Configuration
         public const string EmailResendPolicy = "EmailResend";
         public const string ReportPolicy = "Report";
         public const string TripWritePolicy = "TripWrite";
+        public const string PlaceResolvePolicy = "PlaceResolve";
 
         public static IServiceCollection AddRateLimitingConfiguration(this IServiceCollection services)
         {
@@ -27,7 +28,9 @@ namespace Api.Configuration
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0,
                             AutoReplenishment = true
-                        }));
+                        }
+                    )
+                );
 
                 options.AddPolicy(EmailResendPolicy, httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
@@ -40,7 +43,9 @@ namespace Api.Configuration
                             Window = TimeSpan.FromSeconds(VerificationConst.ResendCooldownSeconds),
                             QueueLimit = 0,
                             AutoReplenishment = true
-                        }));
+                        }
+                    )
+                );
 
                 options.AddPolicy(ReportPolicy, httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
@@ -53,7 +58,9 @@ namespace Api.Configuration
                             Window = TimeSpan.FromMinutes(10),
                             QueueLimit = 0,
                             AutoReplenishment = true
-                        }));
+                        }
+                    )
+                );
 
                 options.AddPolicy(TripWritePolicy, httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
@@ -66,7 +73,24 @@ namespace Api.Configuration
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0,
                             AutoReplenishment = true
-                        }));
+                        }
+                    )
+                );
+
+                options.AddPolicy(PlaceResolvePolicy, httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                            ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 60,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        }
+                    )
+                );
 
                 options.OnRejected = async (context, cancellationToken) =>
                 {

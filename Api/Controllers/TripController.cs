@@ -147,5 +147,22 @@ namespace Api.Controllers
             var result = await trips.UpdateSegmentRouteAsync(CurrentUserId, segmentId, mapper.MapUpdateSegmentRoute(request));
             return HandleResult(result);
         }
+
+        [EndpointSummary("Get aggregated travel map data of a user")]
+        [EndpointDescription("Returns aggregated travel map data for a user, including resolved visited countries (origin, destination, and cross-border land routes), trips with simplified Google-encoded polylines per segment, deduplicated place coordinates, and overall bounding box coordinates. Without userId it returns the travel map of the current user. The optional year matches the calendar year of the trip start date and must be between 1950 and next year. Returns 400 when the year or userId is invalid and 404 when the user does not exist or their profile is private.")]
+        [ProducesResponseType(typeof(Result<TravelMapResponse>), StatusCodes.Status200OK)]
+        [HttpGet("travel-map")]
+        [Authorize(Policy = AuthorizationConfiguration.UserPolicy)]
+        public async Task<IActionResult> GetTravelMapAsync(
+            [FromQuery] TripFilterRequest request,
+            [FromServices] ITripServices trips)
+        {
+            var result = await trips.GetTravelMapAsync(
+                CurrentUserId,
+                request.UserId,
+                request.Year);
+
+            return HandleResult(result);
+        }
     }
 }
