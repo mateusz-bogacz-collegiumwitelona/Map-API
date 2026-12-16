@@ -14,6 +14,9 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
 
+    // Configure OpenAPI build defaults if applicable
+    builder.ConfigureOpenApiBuildDefaults();
+
     // Configure logging with Serilog
     builder.ConfigureSerilog();
 
