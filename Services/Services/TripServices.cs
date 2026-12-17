@@ -108,14 +108,8 @@ namespace Services.Services
 
             var segments = _context.TripSegments
                 .AsNoTracking()
-                .Where(s => s.Trip.UserId == readableUserId);
-
-            if (year.HasValue)
-            {
-                var from = new DateTime(year.Value, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-                var to = from.AddYears(1);
-                segments = segments.Where(s => s.Trip.StartDate >= from && s.Trip.StartDate < to);
-            }
+                .Where(s => s.Trip.UserId == readableUserId)
+                .ApplyYearFilter(year);
 
             var places = await segments
                 .Select(s => new
@@ -639,14 +633,8 @@ namespace Services.Services
         {
             var query = _context.Trips
                 .AsNoTracking()
-                .Where(t => t.UserId == userId);
-
-            if (year.HasValue)
-            {
-                var from = new DateTime(year.Value, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-                var to = from.AddYears(1);
-                query = query.Where(t => t.StartDate >= from && t.StartDate < to);
-            }
+                .Where(t => t.UserId == userId)
+                .ApplyYearFilter(year);
 
             return await query
                 .OrderByDescending(t => t.StartDate)
