@@ -11,7 +11,8 @@ namespace Tests.Other
         private static readonly Type[] ProfileControllers =
         {
             typeof(TripController),
-            typeof(UserController)
+            typeof(UserController),
+            typeof(AnalyticsController)
         };
 
         private static readonly string[] MutationMethods =
