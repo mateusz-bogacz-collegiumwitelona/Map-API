@@ -8,6 +8,11 @@ namespace Api.Configuration
     {
         public static async Task ApplyMigrationsAsync(this WebApplication app)
         {
+            if (OpenApiBuildConfiguration.IsOpenApiBuild)
+            {
+                return;
+            }
+
             using var scope = app.Services.CreateScope();
             var services = scope.ServiceProvider;
 

@@ -157,7 +157,7 @@ namespace Services.Services
                     Longitude = p.Location.X
                 })
                 .FirstOrDefaultAsync(_ct);
-        
+
         private async Task<(Guid Id, string Name, string Code)?> ResolveCountryAsync(string countryCode, Point location)
         {
             var byCode = await _context.Countries
@@ -167,7 +167,7 @@ namespace Services.Services
                 .FirstOrDefaultAsync(_ct);
 
             if (byCode is not null) return (byCode.Id, byCode.Name, byCode.Code);
-            
+
 
             var byLocation = await _context.Countries
                 .AsNoTracking()

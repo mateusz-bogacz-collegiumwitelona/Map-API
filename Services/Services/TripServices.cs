@@ -715,7 +715,7 @@ namespace Services.Services
                 .ToList();
 
             var placesById = await _context.Places
-                .Where(place =>placeIds.Contains(place.Id))
+                .Where(place => placeIds.Contains(place.Id))
                 .ToDictionaryAsync(place => place.Id, CancellationToken);
 
             if (placesById.Count != placeIds.Count)

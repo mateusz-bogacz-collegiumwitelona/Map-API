@@ -28,6 +28,9 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore Map-API.slnx  
 
+      - name: Lint and Format Check
+        run: dotnet format Map-API.slnx --verify-no-changes --no-restore
+
       - name: Build
         run: dotnet build  Map-API.slnx --no-restore --configuration Release
 

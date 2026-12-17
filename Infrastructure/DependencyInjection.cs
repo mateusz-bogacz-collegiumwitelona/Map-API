@@ -17,6 +17,7 @@ namespace Infrastructure
         {
             // database config
             var connectionString = configuration.GetConnectionString("DefaultConnection");
+
             var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
             dataSourceBuilder.UseNetTopologySuite();
             var dataSource = dataSourceBuilder.Build();

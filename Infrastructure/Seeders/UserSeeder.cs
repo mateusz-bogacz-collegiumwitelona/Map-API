@@ -79,7 +79,7 @@ namespace Infrastructure.Seeders
 
                 string? adminEmail = _configuration["SEED_ADMIN_EMAIL"];
                 if (string.IsNullOrWhiteSpace(adminEmail)) throw new InvalidDataException("SEED_ADMIN_EMAIL is not set in the configuration.");
-                
+
                 string? adminPassword = _configuration["SEED_ADMIN_PASSWORD"];
                 if (string.IsNullOrWhiteSpace(adminPassword)) throw new InvalidDataException("SEED_ADMIN_PASSWORD is not set in the configuration.");
 
@@ -127,7 +127,7 @@ namespace Infrastructure.Seeders
                     bio: "Test private account",
                     isPublic: false
                 );
-                
+
                 for (int i = 0; i < 3; i++)
                 {
                     await CreateUserAsync(
